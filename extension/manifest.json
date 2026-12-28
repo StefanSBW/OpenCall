@@ -1,0 +1,60 @@
+{
+  "manifest_version": 3,
+  "name": "OpenCall: se sammen",
+  "version": "1.0.0",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAtv5ji/hkwKYZT1heCvHCejrFRWLm/ZuxXT7cUWQV1zSx2/k5yJxmOjRA5BtAmPb9O9Kc8mOQjU+DLSuPECruB5Zb/lL3/68vbVZB3ZaMy0Z0H2uRvxCQmP/s6fht+t1ikr5JA0l8wf0R+ItGgt/vQ/GA+XbhiepLi2aryRcEL1Nnl8nTQ1Z7hfbGwxAfKJiPvk3KP+sj+ikfVUTNz8vgQ/7ih1fH1J28Z25Zg3D/rCXPw54a/mjgjz/jM/r+7vwMPxyyY28AmgLMq3m6cmuxXAQsI+u8BA9KhKp+S+QQdwAoIPOl2Nh51EDVER4Uehv4HYs+k8hbjdd1VX3jW687ZwIDAQAB",
+  "description": "Holder afspil, pause og tidspunkt ens for dig og dine venner, når I ser det samme. Bruges sammen med programmet OpenCall.",
+  "minimum_chrome_version": "116",
+  "icons": {
+    "128": "icon.png"
+  },
+  "action": {
+    "default_icon": "icon.png",
+    "default_popup": "popup.html"
+  },
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "host_permissions": [
+    "http://127.0.0.1/*"
+  ],
+  "permissions": [
+    "storage"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.netflix.com/*",
+        "https://www.disneyplus.com/*"
+      ],
+      "js": [
+        "page.js"
+      ],
+      "world": "MAIN",
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "https://www.netflix.com/*",
+        "https://www.disneyplus.com/*",
+        "https://www.hbomax.com/*",
+        "https://play.hbomax.com/*",
+        "https://play.max.com/*",
+        "https://www.primevideo.com/*",
+        "https://viaplay.dk/*",
+        "https://www.viaplay.dk/*",
+        "https://viaplay.com/*",
+        "https://www.viaplay.com/*",
+        "https://play.tv2.dk/*",
+        "https://www.dr.dk/drtv/*",
+        "https://www.skyshowtime.com/*",
+        "https://www.youtube.com/*"
+      ],
+      "js": [
+        "player.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}
