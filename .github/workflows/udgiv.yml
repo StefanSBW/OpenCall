@@ -1,0 +1,57 @@
+name: Udgiv ny version
+
+# Startes kun i hånden under Actions med "Run workflow". Det, der udgives, lander på alles computere,
+# så tilføj ikke noget, der starter den af sig selv.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: udgiv
+
+jobs:
+  version:
+    name: Er versionen klar til at blive udgivet?
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+      - id: check
+        run: node scripts/release.mjs version
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  windows:
+    name: Byg og test
+    needs: version
+    uses: ./.github/workflows/windows.yml
+
+  udgiv:
+    name: Udgiv
+    needs: [version, windows]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with:
+          name: OpenCall-Windows
+          path: release
+      - run: node scripts/release.mjs files release
+      - name: Opret udgivelsen
+        run: |
+          gh release create "v$VERSION" release/* \
+            --target "$GITHUB_SHA" \
+            --title "OpenCall $VERSION" \
+            --generate-notes \
+            --latest
+          echo "OpenCall $VERSION er udgivet: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/v$VERSION" >> "$GITHUB_STEP_SUMMARY"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.version.outputs.version }}

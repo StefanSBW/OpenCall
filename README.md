@@ -48,10 +48,9 @@ Skærmdeling afspilles med 0,4 sekunders buffer, så små udfald bliver jævnet 
 ## Udgiv en ny version
 
 1. Hæv `version` i `package.json`, og læg ændringen på `main`.
-2. Hent `OpenCall-Windows` fra den færdige kørsel under **Actions**, og pak den ud.
-3. Opret en udgivelse under **Releases** med mærket `v` og versionsnummeret, for eksempel `v0.2.0`. Læg **alle tre filer** i, og udgiv den som "Latest".
+2. Åbn **Actions**, vælg **Udgiv ny version** til venstre, og tryk **Run workflow** to gange.
 
-Uden `latest.yml` finder de installerede programmer ikke den nye version.
+GitHub bygger og tester så programmet og opretter udgivelsen med de tre filer, opdateringen bruger: installationsfilen, dens `.blockmap` og `latest.yml`. Fejler en test, bliver intet udgivet. Installerede programmer henter selv den nye version inden for fire timer.
 
 ## Udvikling
 
