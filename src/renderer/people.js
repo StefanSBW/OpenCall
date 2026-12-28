@@ -30,7 +30,7 @@ const cleanReply = raw => {
  *
  * Events: 'change' (contacts, groups, online status or unread counts), 'message' ({contact, message}, new or changed),
  * 'request' ({contact}), 'grouped' ({group, by}, we were added to one), 'arrived' ({key}, someone came online),
- * 'left' ({key}, someone went offline), 'signal' ({from, type, data}, short-lived messages, for example call requests).
+ * 'left' ({key}, someone went offline), 'signal' ({from, type, data, at}, short-lived messages, for example call requests).
  */
 export class People extends EventTarget {
   contacts = new Map()
@@ -449,7 +449,7 @@ export class People extends EventTarget {
     }
     // Members of a group who aren't our contacts can only reach us about the group.
     const about = data?.g === undefined ? accepted || ['file', 'answer', 'cancel'].includes(type) : this.#shares(from, data.g)
-    if (about) this.#emit('signal', {from, type, data})
+    if (about) this.#emit('signal', {from, type, data, at})
   }
 
   /** Strangers can only ask to become a contact, and members of our groups can only write there. */

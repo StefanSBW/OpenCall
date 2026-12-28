@@ -112,7 +112,7 @@ export class TalkView {
     people.addEventListener('change', () => this.render())
     calls.addEventListener('change', () => this.render())
     people.addEventListener('message', ({detail}) => this.#onMessage(detail))
-    people.addEventListener('signal', ({detail: {from, type, data}}) => type === 'typing' && this.#onTyping(from, data?.g ?? from, data?.stop === true))
+    people.addEventListener('signal', ({detail: {from, type, data, at}}) => type === 'typing' && this.#onTyping(from, data?.g ?? from, data?.stop === true, at))
     addEventListener('focus', () => this.#markRead())
     setInterval(() => this.#drawTyping(), 1000)
     this.render()
@@ -518,8 +518,8 @@ export class TalkView {
   }
 
   #onMessage({contact, message, isNew, gone}) {
+    if (isNew && !message.mine && this.#typing.get(contact)?.delete(message.from ?? contact)) this.#renderList()
     if (contact !== this.open) return
-    if (isNew && !message.mine) this.#typing.get(contact)?.delete(message.from ?? contact)
     const atEnd = this.#fromEnd() < 80
     const i = this.#shown.findIndex(m => m.id === message.id)
     if (gone) this.#shown = this.#shown.filter(m => m.id !== message.id)
@@ -549,7 +549,10 @@ export class TalkView {
     return [...all.keys()]
   }
 
-  #onTyping(from, key, stop) {
+  #onTyping(from, key, stop, at) {
+    // Relays can deliver this after the message that was being written.
+    const {last} = this.#people.talk(key) ?? {}
+    if (last && !last.mine && (last.from ?? key) === from && at <= last.at) return
     const all = this.#typing.get(key) ?? new Map()
     const before = all.has(from)
     if (stop) all.delete(from)
@@ -563,7 +566,7 @@ export class TalkView {
   #drawTyping() {
     const who = this.open ? this.#typers(this.open).map(k => nameOf({...this.#people.person(k), key: k})) : []
     $('typing').textContent = who.length ? `${names.format(who)} skriver…` : ''
-    const any = [...this.#typing.values()].some(m => m.size)
+    const any = [...this.#typing.keys()].some(key => this.#typers(key).length)
     if (this.#wasTyping && !any) this.#renderList()
     this.#wasTyping = any
   }
