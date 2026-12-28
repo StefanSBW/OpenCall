@@ -4,6 +4,7 @@ import {$, prefs} from './ui.js'
 const FLOOR = -80 // dB at the bottom, where the slider for the limit starts too
 const TOP = -10
 const POINTS = 130 // about 6 seconds
+const SILENT = 40 // about 2 seconds without anything at all, so something may be wrong
 const RECENT = 30 // a key press is over before anyone can read about it, so the words follow the loudest for a while
 
 export const heightOf = db => Math.min(1, Math.max(0, (db - FLOOR) / (TOP - FLOOR)))
@@ -80,10 +81,13 @@ export class Scope {
 
   #tell(limit) {
     const loudest = Math.max(...this.#levels.slice(-RECENT), -Infinity)
-    const state = !this.#source || !this.#levels.length ? 'none' : !prefs.gate ? 'all' : loudest >= limit ? 'over' : 'under'
+    const silent = this.#levels.length >= SILENT && this.#levels.slice(-SILENT).every(db => db <= FLOOR)
+    $('scope-on').hidden = !this.#source
+    const state = !this.#source || !this.#levels.length ? 'none' : silent ? 'silent' : !prefs.gate ? 'all' : loudest >= limit ? 'over' : 'under'
     $('scope-state').dataset.state = state
     $('scope-state').textContent = {
-      none: 'Tryk på Prøv ved mikrofonen, og tast lidt på dit tastatur.',
+      none: this.#source ? 'Starter…' : 'Mikrofonen er slukket. Den tænder, når du trækker i stregen.',
+      silent: 'Der kommer ingen lyd. Sig noget, eller tjek, at den rigtige mikrofon er valgt.',
       all: 'Ingen grænse, så alt slipper igennem. Træk stregen op over den støj, du vil have væk.',
       over: 'Over grænsen: slipper igennem',
       under: 'Under grænsen: bliver holdt ude'

@@ -376,6 +376,9 @@ dialog label:not(.check, .contact) { margin-bottom: -6px; }
 [role="tabpanel"] > button { justify-self: start; }
 [role="tabpanel"] label:not(.check):not(:first-child) { margin-top: 6px; }
 [role="tabpanel"] progress { width: 100%; }
+#scope-box { position: relative; display: grid; }
+#scope-on { position: absolute; top: 6px; left: 8px; display: flex; align-items: center; gap: 6px; padding: 2px 8px; border-radius: 6px; background: rgb(12 14 15 / .78); font-size: 12px; pointer-events: none; }
+#scope-on::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--alert); }
 #scope { --under: #6b747b; width: 100%; height: 96px; border-radius: 8px; background: var(--bg); cursor: ns-resize; touch-action: none; }
 #scope-state { min-height: 20px; font-size: 13px; color: var(--muted); }
 #scope-state[data-state="over"] { color: var(--accent); font-weight: 600; }
