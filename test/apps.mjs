@@ -57,7 +57,7 @@ export const withApps = async test => {
   const launch = async (name, {folder, sound, args = [], from = root} = {}) => {
     const profile = folder ?? (await tempFolder())
     const app = await _electron.launch({
-      args: [from, `--user-data-dir=${profile}`, '--no-sandbox', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--disable-gpu', ...(sound ? [`--use-file-for-fake-audio-capture=${sound}`] : []), ...args],
+      args: [from, `--user-data-dir=${profile}`, '--no-sandbox', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--disable-gpu', ...(process.env.SCALE ? [`--force-device-scale-factor=${process.env.SCALE}`] : []), ...(sound ? [`--use-file-for-fake-audio-capture=${sound}`] : []), ...args],
       env: {...process.env, OPENCALL_RELAYS: relay.url, NODE_OPTIONS: ''}
     })
     const page = await app.firstWindow()
