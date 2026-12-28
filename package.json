@@ -1,7 +1,7 @@
 {
   "name": "opencall",
   "productName": "OpenCall",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Minimalistisk P2P-program til video, lyd og skærmdeling",
   "author": "OpenCall",
   "private": true,
@@ -19,7 +19,8 @@
     "test:voice": "npm run build && node test/voice.mjs",
     "test:watch": "npm run build && node test/watch.mjs",
     "test:quality": "node test/quality.mjs",
-    "dist": "npm run build && node scripts/dist.cjs"
+    "test:tor": "npm run build && node test/tor.mjs",
+    "dist": "npm run build && node scripts/tor.mjs && node scripts/dist.cjs"
   },
   "build": {
     "appId": "app.opencall.desktop",
@@ -55,6 +56,10 @@
       {
         "from": "extension",
         "to": "browser-udvidelse"
+      },
+      {
+        "from": "vendor/tor",
+        "to": "tor"
       }
     ],
     "npmRebuild": false

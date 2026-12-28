@@ -381,6 +381,7 @@
     <button type="button" role="tab" data-tab="keys" id="tab-keys" aria-controls="set-keys">Genveje</button>
     <button type="button" role="tab" data-tab="notices" id="tab-notices" aria-controls="set-notifications">Notifikationer</button>
     <button type="button" role="tab" data-tab="files" id="tab-files" aria-controls="set-files">Filer og samtaler</button>
+    <button type="button" role="tab" data-tab="privacy" id="tab-privacy" aria-controls="set-privacy">Privatliv</button>
     <button type="button" role="tab" data-tab="updates" id="tab-updates" aria-controls="set-updates">Opdateringer</button>
   </div>
   <div id="set-general" role="tabpanel" aria-labelledby="tab-general">
@@ -484,6 +485,12 @@
       <p class="hint">Så du kan få profil, kontakter og samtaler tilbage, hvis computeren går i stykker.</p>
       <button type="button" id="open-backup">Sikkerhedskopi…</button>
     </div>
+  </div>
+  <div id="set-privacy" role="tabpanel" aria-labelledby="tab-privacy" hidden>
+    <label class="check"><input type="checkbox" id="set-tor"> <span>Send beskeder gennem Tor</span></label>
+    <p id="tor-status" role="status"></p>
+    <p class="hint">Tor skjuler din IP-adresse for de servere, der bærer beskeder og finder de andre i et opkald. Det gør beskederne lidt langsommere.</p>
+    <p class="hint">Lyd, billede og filer går stadig direkte, så dem, du ringer til eller deler filer med, kan se din IP-adresse.</p>
   </div>
   <div id="set-updates" role="tabpanel" aria-labelledby="tab-updates" hidden>
     <h3 id="version"></h3>

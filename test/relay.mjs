@@ -8,13 +8,14 @@ export const startRelay = () =>
     const recent = []
     const kept = []
     const seen = []
-    const made = {events: seen, late: false}
+    const made = {events: seen, late: false, connections: 0}
     const matches = (filter, event) =>
       (!filter.kinds || filter.kinds.includes(event.kind)) &&
       (!filter.since || event.created_at >= filter.since) &&
       (!filter['#p'] || event.tags.some(t => t[0] === 'p' && filter['#p'].includes(t[1]))) &&
       (!filter['#x'] || event.tags.some(t => t[0] === 'x' && filter['#x'].includes(t[1])))
     server.on('connection', ws => {
+      made.connections++
       subs.set(ws, new Map())
       ws.on('close', () => subs.delete(ws))
       ws.on('message', raw => {

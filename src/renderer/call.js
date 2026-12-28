@@ -110,7 +110,7 @@ export const enterCall = async ({code, contacts, group = null, title = '', video
     const {open, total} = joining.relays()
     $('relay-status').textContent =
       open > 0 ? (group ? '' : `Klar. Forbundet til ${open} af ${total} søgetjenester.`)
-      : Date.now() - opened < 10000 ? 'Forbinder…'
+      : Date.now() - opened < 30000 ? 'Forbinder…'
       : 'Kan ikke nå søgetjenesterne. Tjek din internetforbindelse.'
   }
   relayStatus()

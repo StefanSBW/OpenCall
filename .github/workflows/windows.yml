@@ -83,6 +83,12 @@ jobs:
         env:
           SHOTS: shots
           OLD: ${{ github.workspace }}/../old
+      - name: Beskeder gennem Tor
+        if: always()
+        run: node test/tor.mjs
+        timeout-minutes: 4
+        env:
+          SHOTS: shots
       - name: Billeder, delte filer og sikkerhedskopi
         if: always()
         run: npm run test:files

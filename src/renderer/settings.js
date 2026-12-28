@@ -202,7 +202,7 @@ $('set-stay').onchange = e => window.desktop.setBackground({stay: e.target.check
 $('set-start').onchange = e => window.desktop.setBackground({start: e.target.checked})
 $('choose-folder').onclick = async () => ($('folder').value = await window.desktop.shares.chooseFolder())
 
-/** Opens settings on one of the tabs: 'general', 'media', 'keys', 'notices', 'files' or 'updates'. */
+/** Opens settings on one of the tabs: 'general', 'media', 'keys', 'notices', 'files', 'privacy' or 'updates'. */
 export const openSettings = async (files, tab) => {
   const [{background, update, hotkeys}, folder, used] = await Promise.all([window.desktop.env(), window.desktop.shares.folder(), files.used(), drawDevices()])
   $('background').hidden = !background.supported
@@ -227,6 +227,7 @@ export const openSettings = async (files, tab) => {
   $('set-days').value = String(prefs.days)
   $('folder').value = folder
   $('pictures-used').textContent = `Billederne fylder ${sizeText(used)} på din computer. Dem, du har gemt et andet sted, bliver aldrig slettet.`
+  drawTor()
   drawUpdate(update)
   showTab(tab)
   if (!dialog.open) dialog.showModal()
@@ -271,9 +272,34 @@ $('update').onclick = $('settings-update').onclick = () => {
   window.desktop.installUpdate()
 }
 window.desktop.onUpdate(drawUpdate)
-callEvents.addEventListener('end', () => drawUpdate(update))
+callEvents.addEventListener('end', () => {
+  drawUpdate(update)
+  drawTor()
+})
 // Something may have happened between asking and listening.
 drawUpdate((await window.desktop.env()).update)
+
+// ---------- Tor ----------
+
+let tor = env.tor
+const drawTor = (next = tor) => {
+  tor = next
+  const {on, state, percent} = tor
+  const inCall = Boolean(currentCall())
+  $('set-tor').checked = on
+  // Changing it drops the connections that keep a call together while it is being set up.
+  $('set-tor').disabled = state === 'missing' || inCall
+  $('tor-status').textContent =
+    state === 'missing' ? 'Tor virker kun, når OpenCall er installeret.'
+    : inCall ? 'Kan ændres, når opkaldet er slut.'
+    : state === 'starting' ? `Forbinder til Tor… ${percent} %`
+    : state === 'ready' ? 'Forbundet til Tor.'
+    : state === 'failed' ? 'Tor kan ikke forbinde. OpenCall prøver igen. Nogle netværk blokerer Tor. Slår du det fra, kan serverne se din IP-adresse.'
+    : 'Slået fra. Serverne kan se din IP-adresse.'
+}
+$('set-tor').onchange = async e => drawTor(await window.desktop.setTor(e.target.checked))
+window.desktop.onTor(drawTor)
+drawTor((await window.desktop.env()).tor)
 
 // ---------- What is new ----------
 

@@ -10,6 +10,7 @@ const {createFiles} = require('./files.cjs')
 const {startHotkeys} = require('./hotkeys.cjs')
 const {loadProfile, saveProfile} = require('./profile.cjs')
 const {createShares, plainName} = require('./shares.cjs')
+const {createTor} = require('./tor.cjs')
 const {startUpdates} = require('./updates.cjs')
 
 const ORIGIN = 'app://opencall'
@@ -43,6 +44,7 @@ let quitting = false
 let hotkeys = null
 let extension = null
 let bridge = null
+let tor = null
 const notices = new Map() // keeps shown notifications alive, so clicking them works
 
 const fromApp = event => event.senderFrame?.url.startsWith(`${ORIGIN}/`)
@@ -129,12 +131,14 @@ const createWindow = ({hidden = false} = {}) => {
   win.loadURL(`${ORIGIN}/`)
 }
 
-ipcMain.handle('env', event => (fromApp(event) ? {devRelays, ownAudioExcluded, version: app.getVersion(), update: updates.status(), background: background.settings(), hotkeys: Boolean(hotkeys)} : null))
+ipcMain.handle('env', event => (fromApp(event) ? {devRelays, ownAudioExcluded, version: app.getVersion(), update: updates.status(), background: background.settings(), hotkeys: Boolean(hotkeys), tor: tor.status()} : null))
 
 const handle = (channel, act) => ipcMain.handle(channel, (event, ...args) => (fromApp(event) ? act(...args) : null))
 
 handle('update:check', () => updates.check())
 handle('update:install', () => void updates.install())
+
+handle('tor:set', on => tor.set(on))
 
 handle('profile:load', async () => {
   const profile = await loadProfile()
@@ -269,6 +273,8 @@ else {
       })
     })
 
+    // Before the window, so nothing can reach a relay ahead of it.
+    tor = createTor({session: ses, onStatus: status => win?.webContents.send('tor:status', status)})
     shares = createShares()
     hotkeys = startHotkeys(event => win?.webContents.send('hotkey', event))
     extension = prepareExtension()
@@ -283,6 +289,9 @@ else {
     updates = startUpdates(status => win?.webContents.send('update:status', status))
   })
 
-  app.on('will-quit', () => hotkeys?.stop())
+  app.on('will-quit', () => {
+    hotkeys?.stop()
+    tor?.stop()
+  })
   app.on('window-all-closed', () => app.quit())
 }

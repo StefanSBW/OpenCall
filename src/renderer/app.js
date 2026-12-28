@@ -12,6 +12,7 @@ import {Mailbox} from './mailbox.js'
 import {cleanName, cleanPicture, People} from './people.js'
 import {Ringer} from './ringer.js'
 import {newRoomCode, parseRoomCode} from './room-code.js'
+import {renewRelays} from './session.js'
 import {newsAfterUpdate, openSettings, skipNews} from './settings.js'
 import {ringTone} from './sound.js'
 import {listTime, nameOf, TalkView} from './talk.js'
@@ -199,16 +200,41 @@ const sayHello = first => {
     people.tick({fresh: true})
   }, Math.max(1500, helloAt + 30_000 - Date.now()))
 }
-const begun = Date.now()
+let tor = env.tor
+let begun = Date.now()
+const torText = () =>
+  tor.state === 'starting' ? `Forbinder til Tor… ${tor.percent} %`
+  : tor.state === 'failed' ? 'Kan ikke forbinde til Tor'
+  : ''
 const showConnection = () => {
   const {open} = mailbox
-  $('connection').textContent = open ? (prefs.busy ? 'Forstyr ikke' : 'Online') : Date.now() - begun < 10_000 ? 'Forbinder…' : 'Ingen forbindelse'
+  $('connection').textContent = open ? (prefs.busy ? 'Forstyr ikke' : 'Online') : torText() ? torText() : Date.now() - begun < (tor.on ? 30_000 : 10_000) ? 'Forbinder…' : 'Ingen forbindelse'
   $('connection').classList.toggle('on', open > 0 && !prefs.busy)
-  $('connection').title = `Forbundet til ${open} af ${mailbox.total} servere`
+  $('connection').title = `Forbundet til ${open} af ${mailbox.total} servere${tor.on ? ' gennem Tor' : ''}`
 }
 people.start(mailbox)
 const ringer = new Ringer({people, me: profile.key})
-mailbox.connect(env.devRelays ?? MAILBOX_RELAYS)
+
+/** Follows Tor. Until it is ready, the main process refuses connections to the relays, so there is no use in trying. */
+const torChanged = next => {
+  const was = tor
+  tor = next
+  if (tor.state === 'failed' && was.state !== 'failed') {
+    notify('Tor kan ikke forbinde, så beskeder og opkald kommer ikke igennem lige nu. OpenCall prøver igen. Du kan slå Tor fra under Indstillinger og Privatliv.', 15000)
+  }
+  const usable = ['ready', 'off', 'missing'].includes(tor.state)
+  if (tor.state !== was.state || !mailbox.total) {
+    if (usable) begun = Date.now()
+    if (usable && !mailbox.total) mailbox.connect(env.devRelays ?? MAILBOX_RELAYS)
+    else if (mailbox.total) {
+      mailbox.reconnect()
+      renewRelays()
+    }
+  }
+  showConnection()
+}
+window.desktop.onTor(torChanged)
+torChanged((await window.desktop.env()).tor) // something may have happened between asking and listening
 
 setInterval(() => {
   people.tick()

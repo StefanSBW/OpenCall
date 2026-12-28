@@ -36,6 +36,8 @@ contextBridge.exposeInMainWorld('desktop', {
   watch: {start: call('watch:start'), browser: call('watch:browser'), folder: call('watch:folder'), open: call('watch:open')},
   onWatchMessage: on('watch:message'),
   onWatchStatus: on('watch:status'),
+  setTor: call('tor:set'),
+  onTor: on('tor:status'),
   setBackground: change => ipcRenderer.invoke('background:set', change),
   zoom: percent => webFrame.setZoomFactor(percent / 100),
   notify: notice => ipcRenderer.invoke('notify', notice),
