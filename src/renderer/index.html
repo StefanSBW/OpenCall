@@ -18,6 +18,7 @@
       </div>
     </div>
     <button type="submit" id="create-profile" class="primary">Opret profil</button>
+    <button type="button" id="welcome-restore" class="link">Gendan fra en sikkerhedskopi</button>
   </form>
 </main>
 
@@ -54,7 +55,13 @@
         </header>
         <button type="button" id="update" class="primary" hidden></button>
         <div id="contacts"></div>
+        <div id="backup-hint" hidden>
+          <p></p>
+          <button type="button" id="hint-open" class="link">Lav sikkerhedskopi</button>
+          <button type="button" id="hint-close" class="link">Ikke nu</button>
+        </div>
         <footer>
+          <button id="open-files" class="wide"><span class="badge" hidden></span></button>
           <button id="add-contact" class="wide"></button>
           <button id="new-call" class="wide"></button>
           <button id="open-room" class="wide"></button>
@@ -76,10 +83,25 @@
           <button id="talk-more" class="icon" title="Fjern kontakt" aria-label="Fjern kontakt"></button>
         </header>
         <div id="messages" role="log" tabindex="0"></div>
+        <div id="attached" hidden></div>
         <form id="composer">
+          <button type="button" id="attach" class="icon" title="Send billede eller fil" aria-label="Send billede eller fil"></button>
           <textarea id="text" rows="1" maxlength="4000"></textarea>
           <button type="submit" id="send" class="icon" title="Send" aria-label="Send"></button>
         </form>
+      </section>
+
+      <section id="files" aria-labelledby="files-title">
+        <header>
+          <button id="files-back" class="icon" title="Tilbage" aria-label="Tilbage til kontakter"></button>
+          <h2 id="files-title">Filer</h2>
+          <button type="button" id="share-file" class="primary">Del en fil</button>
+        </header>
+        <div id="file-lists">
+          <p id="no-files" class="hint">Del en fil, så kan dem, du vælger, hente den direkte fra din computer. Filen bliver liggende, hvor den er, og kan hentes, så længe I begge er online.</p>
+          <div><h3>Delt med dig</h3><ul id="files-theirs"></ul></div>
+          <div><h3>Du deler</h3><ul id="files-mine"></ul></div>
+        </div>
       </section>
     </div>
   </div>
@@ -129,7 +151,8 @@
       <input id="profile-code" class="code" readonly>
       <button type="button" id="profile-copy">Kopiér</button>
     </div>
-    <p class="hint">Alle med koden kan bede om at blive din kontakt, men du skal selv sige ja. Profilen findes kun på denne computer og kan ikke hentes tilbage, hvis computeren går tabt.</p>
+    <p class="hint">Alle med koden kan bede om at blive din kontakt, men du skal selv sige ja. Profilen findes kun på denne computer og kan kun hentes tilbage med en sikkerhedskopi.</p>
+    <button type="button" id="profile-restore" class="link">Skift til en profil fra en sikkerhedskopi</button>
     <div class="actions">
       <button type="button" class="quiet" data-close>Annuller</button>
       <button type="submit" class="primary">Gem</button>
@@ -172,6 +195,47 @@
   </div>
 </dialog>
 
+<dialog id="viewer" aria-label="Billede">
+  <img alt="">
+  <div class="actions">
+    <button type="button" id="save-picture">Gem som…</button>
+    <button type="button" class="primary" data-close>Luk</button>
+  </div>
+</dialog>
+
+<dialog id="backup">
+  <h2>Sikkerhedskopi</h2>
+  <p>Går computeren i stykker, kan du få din profil, dine kontakter og dine samtaler tilbage med en fil og en nøgle. Billeder og delte filer er ikke med.</p>
+  <label for="recovery-key">Din gendannelsesnøgle</label>
+  <div class="row">
+    <input id="recovery-key" class="code" readonly>
+    <button type="button" id="copy-recovery">Kopiér</button>
+  </div>
+  <p class="hint">Gem nøglen et andet sted end filen, for eksempel i en adgangskodemanager. Ingen kan åbne filen uden den, heller ikke dig.</p>
+  <p id="backup-status" role="status"></p>
+  <p class="hint">Læg filen på et USB-stik eller i en mappe som OneDrive, så den ikke forsvinder med computeren. OpenCall opdaterer den selv én gang i døgnet.</p>
+  <div class="actions">
+    <button type="button" class="quiet" data-close>Luk</button>
+    <button type="button" id="save-backup" class="primary">Vælg, hvor filen skal ligge</button>
+  </div>
+</dialog>
+
+<dialog id="restore">
+  <form id="restore-form" autocomplete="off">
+    <h2>Gendan fra en sikkerhedskopi</h2>
+    <p>Brug kun profilen på én computer ad gangen, ellers går beskeder tabt.</p>
+    <label for="restore-file">Filen med sikkerhedskopien</label>
+    <input type="file" id="restore-file" accept=".ocbackup" required>
+    <label for="restore-key">Gendannelsesnøgle</label>
+    <input id="restore-key" class="code" placeholder="xxxx-xxxx-xxxx-xxxx-xxxx-xxxx" required spellcheck="false">
+    <p id="restore-error" class="error" role="alert" hidden></p>
+    <div class="actions">
+      <button type="button" class="quiet" data-close>Annuller</button>
+      <button type="submit" id="restore-start" class="primary">Gendan</button>
+    </div>
+  </form>
+</dialog>
+
 <dialog id="picker">
   <h2>Hvad vil du dele?</h2>
   <div id="sources"></div>
@@ -195,7 +259,18 @@
   <label for="set-speaker">Højttaler</label><select id="set-speaker"></select>
   <label class="check"><input type="checkbox" id="set-noise"> <span>Støjreduktion og automatisk lydstyrke</span></label>
   <p class="hint">Slå det fra, hvis du har en god mikrofon i et stille rum. Så lyder stemmen mere naturlig.</p>
-  <div id="background" hidden>
+  <div class="group">
+    <label for="set-days">Slet billeder i chatten efter</label>
+    <select id="set-days">
+      <option value="7">7 dage</option>
+      <option value="30">30 dage</option>
+      <option value="90">90 dage</option>
+      <option value="0">Aldrig</option>
+    </select>
+    <p id="pictures-used" class="hint"></p>
+    <button type="button" id="open-backup">Sikkerhedskopi…</button>
+  </div>
+  <div id="background" class="group" hidden>
     <label class="check"><input type="checkbox" id="set-stay"> <span>Kør videre ved uret, når vinduet lukkes</span></label>
     <label class="check"><input type="checkbox" id="set-start"> <span>Start sammen med Windows</span></label>
     <p class="hint">Dine kontakter kan kun ringe til dig, når OpenCall kører.</p>
@@ -203,6 +278,8 @@
   <p id="version" class="hint"></p>
   <div class="actions"><button type="button" class="primary" data-close>Færdig</button></div>
 </dialog>
+<input type="file" id="chat-file" multiple hidden>
+<input type="file" id="any-file" multiple hidden>
 <input type="file" id="picture-file" accept="image/*" hidden>
 <script type="module" src="app.js"></script>
 </body>

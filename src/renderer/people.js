@@ -22,6 +22,7 @@ export const cleanPicture = raw =>
  */
 export class People extends EventTarget {
   contacts = new Map()
+  files = null // takes care of pictures and shared files, see files.js
   #online = new Map()
   #outbox = new Map()
   #seen = new Set()
@@ -95,6 +96,7 @@ export class People extends EventTarget {
   async remove(key) {
     this.contacts.delete(key)
     this.#online.delete(key)
+    await this.files?.dropContact(key)
     await this.#dropOutbox(key)
     await this.#db.delete('contacts', key)
     await this.#db.deleteMessages(key)
@@ -107,6 +109,28 @@ export class People extends EventTarget {
     const id = crypto.randomUUID()
     await this.#record({id, contact: key, mine: true, kind: 'text', text, at: this.#now(), status: 'sending'})
     this.#post(key, 'text', {text}, id)
+  }
+
+  /** Sends a picture that is already stored here. The receiver's program fetches it directly from us. */
+  async sayPicture(key, picture) {
+    if (!this.accepted(key)) return
+    const id = crypto.randomUUID()
+    await this.#record({id, contact: key, mine: true, kind: 'picture', picture, at: this.#now(), status: 'sending'})
+    // Version 0.3.0 only knows text.
+    this.#post(key, 'text', {text: `Billede: ${picture.name}. Opdatér OpenCall for at se det.`, picture}, id)
+  }
+
+  /** Tells a contact that they can download a file from us, or no longer can. */
+  offer(key, {id, name, size}) {
+    this.#post(key, 'text', {text: `Deler filen ${name}. Opdatér OpenCall for at hente den.`, offer: {id, name, size}})
+  }
+  withdraw(key, id) {
+    this.#post(key, 'withdraw', {id})
+  }
+
+  /** Tells a contact that we now have their file. */
+  got(key, id) {
+    this.#post(key, 'got', {id})
   }
 
   /** Writes a line about a call into our own copy of the chat. */
@@ -191,6 +215,12 @@ export class People extends EventTarget {
       if (type === 'request') await this.#onRequest(from, data, at)
       else if (type === 'accept') await this.#onAccept(from, data, at)
       else if (type === 'profile') await this.#update(from, data, at)
+      else if (type === 'text' && data?.picture && this.files) {
+        const picture = await this.files.expectPicture(from, data.picture)
+        if (picture) await this.#arrived(from, {id: mark, kind: 'picture', picture}, at)
+      } else if (type === 'text' && data?.offer && this.files) await this.files.offered(from, data.offer)
+      else if (type === 'withdraw') await this.files?.withdrawn(from, data?.id)
+      else if (type === 'got') await this.files?.delivered(from, data?.id)
       else if (type === 'text' && typeof data?.text === 'string') {
         await this.#arrived(from, {id: mark, kind: 'text', text: data.text.slice(0, MAX_TEXT)}, at)
       } else if (type === 'missed') await this.#arrived(from, {id: mark, kind: 'missed'}, at)

@@ -1,0 +1,347 @@
+import {FILE_RATE_IN_CALL, KEEP_DAYS, PICTURE_MAX, PICTURE_TYPES} from './config.js'
+import {CHUNK, Receiving, Sending} from './transfer.js'
+
+const DAY = 86_400_000
+const ASK_MS = 15_000
+const RETRY_MS = [3000, 10_000, 30_000, 60_000]
+const MAX_SENDING = 6
+
+const cleanId = raw => (typeof raw === 'string' && /^[0-9a-f-]{36}$/.test(raw) ? raw : null)
+const cleanFileName = raw => String(raw ?? '').replace(/[\u0000-\u001f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '').trim().slice(0, 200) || 'fil'
+const cleanSize = (raw, max) => (Number.isSafeInteger(raw) && raw > 0 && raw <= max ? raw : null)
+const cleanSide = raw => (Number.isInteger(raw) && raw > 0 && raw < 30_000 ? raw : 0)
+
+/**
+ * Pictures in the chat, and files that people offer each other.
+ *
+ * A picture is copied into OpenCall's own encrypted folder on both computers and deleted after some days.
+ * An offered file stays where it is on the sender's computer. Whoever it is offered to can download it straight
+ * from there while both are online, and gets an ordinary file in their downloads folder.
+ *
+ * Records: {id, type: 'picture' | 'share', mine, name, size, at, …}. Ours have `to` (who may fetch it) and `got` (who has).
+ * Theirs have `contact`, `remote` (its id on their side) and `state`: 'offered', 'wanted', 'have' or 'gone'.
+ *
+ * Events: 'change' ({id}, or no detail when the lists changed), 'offered' ({file}), 'failed' ({file, full}).
+ */
+export class Files extends EventTarget {
+  all = new Map()
+  progress = new Map() // id → {bytes, speed}
+  #people
+  #db
+  #store = window.desktop.files
+  #shares = window.desktop.shares
+  #inCall
+  #days
+  #sending = new Map() // transfer id → {to, transfer}
+  #asking = new Map() // transfer id → {file, onReply}
+  #tries = new Map() // file id → {count, next}
+
+  constructor({people, db, inCall, days}) {
+    super()
+    this.#people = people
+    this.#db = db
+    this.#inCall = inCall
+    this.#days = days
+    people.files = this
+    people.addEventListener('signal', ({detail}) => {
+      if (detail.type === 'file') this.#onSignal(detail.from, detail.data).catch(err => console.warn('File', err))
+    })
+  }
+
+  async load() {
+    for (const file of await this.#db.all('files')) this.all.set(file.id, file)
+    this.sweep()
+  }
+
+  list(type, mine) {
+    return [...this.all.values()].filter(f => f.type === type && f.mine === mine && f.state !== 'hidden').sort((a, b) => b.at - a.at)
+  }
+
+  /** New offers the user hasn't seen. */
+  get unseen() {
+    return this.list('share', false).filter(f => !f.seen && f.state === 'offered').length
+  }
+
+  // ---------- Pictures ----------
+
+  static isPicture(file) {
+    return PICTURE_TYPES.includes(file.type) && file.size > 0 && file.size <= PICTURE_MAX
+  }
+
+  async sendPicture(key, blob, name) {
+    const bitmap = await createImageBitmap(blob)
+    const picture = {id: crypto.randomUUID(), name: cleanFileName(name), size: blob.size, mime: blob.type, w: bitmap.width, h: bitmap.height}
+    bitmap.close()
+    for (let i = 0; i * CHUNK < blob.size; i++) {
+      await this.#store.append(picture.id, i, new Uint8Array(await blob.slice(i * CHUNK, (i + 1) * CHUNK).arrayBuffer()))
+    }
+    await this.#save({...picture, type: 'picture', mine: true, to: [key], got: [], state: 'have', at: Date.now()})
+    await this.#people.sayPicture(key, picture)
+  }
+
+  /** Called when a message about a picture arrives. Returns what the message should remember, or null if it makes no sense. */
+  async expectPicture(from, raw) {
+    const remote = cleanId(raw.id)
+    const size = cleanSize(raw.size, PICTURE_MAX)
+    if (!remote || !size || !PICTURE_TYPES.includes(raw.mime)) return null
+    const picture = {id: crypto.randomUUID(), name: cleanFileName(raw.name), size, mime: raw.mime, w: cleanSide(raw.w), h: cleanSide(raw.h)}
+    await this.#save({...picture, type: 'picture', mine: false, contact: from, remote, state: 'wanted', at: Date.now()})
+    setTimeout(() => this.pump())
+    return picture
+  }
+
+  savePicture(id) {
+    return this.#store.save(id, this.all.get(id).name)
+  }
+
+  // ---------- Offered files ----------
+
+  /** Offers a file the user has picked to some contacts. Returns false if it can't be read. */
+  async share(file, keys) {
+    const id = crypto.randomUUID()
+    const info = await this.#shares.add(id, file)
+    if (!info) return false
+    const share = {id, type: 'share', mine: true, name: cleanFileName(info.name), size: info.size, to: keys, got: [], at: Date.now()}
+    await this.#save(share)
+    for (const key of keys) this.#people.offer(key, share)
+    return true
+  }
+
+  async stopSharing(id) {
+    const share = this.all.get(id)
+    for (const s of this.#sending.values()) if (s.file === id) s.transfer.close(new Error('withdrawn'))
+    for (const key of share.to) if (this.#people.accepted(key)) this.#people.withdraw(key, id)
+    await this.#shares.stop(id)
+    await this.#delete(id)
+  }
+
+  async offered(from, raw) {
+    const remote = cleanId(raw.id)
+    const size = cleanSize(raw.size, Number.MAX_SAFE_INTEGER)
+    if (!remote || !size) return
+    const file = {id: crypto.randomUUID(), type: 'share', mine: false, contact: from, remote, name: cleanFileName(raw.name), size, state: 'offered', at: Date.now()}
+    await this.#save(file)
+    this.#emit('offered', {file})
+  }
+
+  async withdrawn(from, remote) {
+    const file = this.#theirs(from, remote)
+    if (!file || file.state === 'have') return
+    this.#stop(file.id)
+    await this.#save({...file, state: 'gone'})
+  }
+
+  async download(id) {
+    this.#tries.delete(id)
+    await this.#save({...this.all.get(id), state: 'wanted', seen: true})
+    this.pump()
+  }
+  async pause(id) {
+    this.#stop(id)
+    await this.#save({...this.all.get(id), state: 'offered'})
+  }
+  /** Takes someone else's file off our list. A file we have downloaded stays in the folder. */
+  async dismiss(id) {
+    this.#stop(id)
+    await this.#delete(id)
+    await this.#shares.forget(id)
+  }
+  show(id) {
+    return this.#shares.show(id)
+  }
+  async markSeen() {
+    for (const f of this.list('share', false)) if (!f.seen) await this.#save({...f, seen: true})
+  }
+
+  async delivered(from, id) {
+    const file = this.all.get(id)
+    if (file?.mine && file.to.includes(from) && !file.got.includes(from)) await this.#save({...file, got: [...file.got, from]})
+  }
+
+  // ---------- Cleaning up ----------
+
+  /** Deletes pictures that are too old. */
+  async sweep() {
+    const days = this.#days()
+    for (const file of this.all.values()) {
+      if (file.type !== 'picture' || !days || file.state === 'gone') continue
+      // Our own copy must outlive the time in which the receiver can still come and get it.
+      const keep = file.mine && !file.got.length ? Math.max(days, KEEP_DAYS) : days
+      if (Date.now() - file.at < keep * DAY) continue
+      this.#stop(file.id)
+      await this.#save({...file, state: 'gone'})
+      await this.#store.remove(file.id)
+    }
+  }
+
+  async used() {
+    return (await this.#store.list()).reduce((sum, f) => sum + f.bytes, 0)
+  }
+
+  async dropContact(key) {
+    for (const file of [...this.all.values()]) {
+      if (file.contact === key || (file.type === 'picture' && file.to?.includes(key))) {
+        this.#stop(file.id)
+        await this.#delete(file.id)
+        if (file.type === 'picture') await this.#store.remove(file.id)
+        else await this.#shares.forget(file.id)
+      } else if (file.mine && file.to.includes(key)) {
+        for (const s of this.#sending.values()) if (s.file === file.id && s.to === key) s.transfer.close(new Error('removed'))
+        const to = file.to.filter(k => k !== key)
+        if (to.length) await this.#save({...file, to})
+        else {
+          await this.#shares.stop(file.id)
+          await this.#delete(file.id)
+        }
+      }
+    }
+  }
+
+  // ---------- Fetching ----------
+
+  /** Starts what can be fetched now: one file at a time from each contact, pictures first. */
+  pump() {
+    const busy = new Set([...this.#asking.values()].map(a => a.file.contact))
+    const wanted = [...this.all.values()]
+      .filter(f => !f.mine && f.state === 'wanted' && (this.#tries.get(f.id)?.next ?? 0) <= Date.now())
+      .sort((a, b) => (a.type === 'picture' ? 0 : 1) - (b.type === 'picture' ? 0 : 1) || a.at - b.at)
+    for (const file of wanted) {
+      if (busy.has(file.contact) || !this.#people.online(file.contact)) continue
+      busy.add(file.contact)
+      this.#fetch(file)
+    }
+  }
+
+  async #fetch(file) {
+    const sid = crypto.randomUUID()
+    const {contact, id, size} = file
+    const picture = file.type === 'picture'
+    const transfer = new Receiving()
+    let reply
+    const replied = new Promise(r => (reply = r))
+    this.#asking.set(sid, {file, transfer, reply})
+    let stored = false
+    try {
+      const from = picture ? await this.#store.count(id) : await this.#shares.begin(id, file.name)
+      // Everything may already be here, if the program closed just before the end.
+      const start = Math.min(from, Math.ceil(size / CHUNK) - 1)
+      this.#people.signal(contact, 'file', {step: 'get', sid, id: file.remote, from: start})
+      const timer = setTimeout(() => transfer.close(new Error('no answer')), ASK_MS)
+      const answer = await Promise.race([replied, transfer.done])
+      clearTimeout(timer)
+      if (answer.step === 'none') {
+        transfer.close()
+        return await this.#save({...this.all.get(id), state: 'gone'})
+      }
+      let mark = {at: Date.now(), bytes: start * CHUNK}
+      let speed = 0
+      const sdp = await transfer.answer(answer.sdp, {
+        from: start,
+        size,
+        write: async (i, bytes) => {
+          stored = true
+          await (picture ? this.#store.append(id, i, bytes) : this.#shares.write(id, i, bytes))
+        },
+        progress: bytes => {
+          const now = Date.now()
+          if (now - mark.at >= 500) {
+            const latest = ((bytes - mark.bytes) / (now - mark.at)) * 1000
+            speed = speed ? speed * 0.7 + latest * 0.3 : latest
+            mark = {at: now, bytes}
+            this.progress.set(id, {bytes, speed})
+            this.#emit('change', {id})
+          }
+        }
+      })
+      this.#people.signal(contact, 'file', {step: 'answer', sid, sdp})
+      await transfer.done
+      if (!picture) await this.#shares.finish(id, size)
+      this.#tries.delete(id)
+      // The user may have removed it while the last piece was being written.
+      if (!this.all.has(id)) return
+      await this.#save({...this.all.get(id), state: 'have'})
+      this.#people.got(contact, file.remote)
+    } catch (err) {
+      transfer.close()
+      if (this.all.get(id)?.state !== 'wanted') return // stopped on purpose
+      console.warn('File', err.message)
+      const full = /ENOSPC/.test(err.message)
+      if (full || /EACCES|EPERM|EROFS|wrong size/.test(err.message)) {
+        await this.#save({...this.all.get(id), state: picture ? 'gone' : 'offered'})
+        return this.#emit('failed', {file, full})
+      }
+      const count = stored ? 0 : (this.#tries.get(id)?.count ?? 0)
+      this.#tries.set(id, {count: count + 1, next: Date.now() + RETRY_MS[Math.min(count, RETRY_MS.length - 1)]})
+    } finally {
+      this.#asking.delete(sid)
+      this.progress.delete(id)
+      this.#emit('change', {id})
+      setTimeout(() => this.pump())
+    }
+  }
+
+  /** Has tried several times without getting through, although the other person is online. */
+  struggling(id) {
+    return (this.#tries.get(id)?.count ?? 0) >= 3
+  }
+
+  #stop(id) {
+    for (const a of this.#asking.values()) if (a.file.id === id) queueMicrotask(() => a.transfer.close(new Error('stopped')))
+  }
+
+  // ---------- Serving ----------
+
+  async #onSignal(from, {step, sid, id, from: start, sdp}) {
+    if (!cleanId(sid)) return
+    if (step === 'get') return this.#serve(from, sid, id, start)
+    if (step === 'answer') {
+      const sending = this.#sending.get(sid)
+      if (sending?.to === from && typeof sdp === 'string') await sending.transfer.answered(sdp)
+      return
+    }
+    const asking = this.#asking.get(sid)
+    if (asking?.file.contact === from && (step === 'none' || (step === 'offer' && typeof sdp === 'string'))) asking.reply({step, sdp})
+  }
+
+  async #serve(to, sid, id, from) {
+    const file = this.all.get(id)
+    const picture = file?.type === 'picture'
+    const allowed = file?.mine && file.to.includes(to) && file.state !== 'gone' && (picture || (await this.#shares.ready(id)))
+    if (!allowed || !Number.isInteger(from) || from < 0 || from * CHUNK >= file.size) return this.#people.signal(to, 'file', {step: 'none', sid})
+    // They only fetch one at a time, so an older transfer to them is one they have given up.
+    for (const s of this.#sending.values()) if (s.to === to) s.transfer.close()
+    if (this.#sending.size >= MAX_SENDING) return // they ask again later
+    const transfer = new Sending()
+    this.#sending.set(sid, {to, file: id, transfer})
+    transfer.done.catch(err => console.warn('Sending', err.message)).finally(() => this.#sending.delete(sid))
+    const offer = await transfer.offer({
+      from,
+      size: file.size,
+      read: index => (picture ? this.#store.read(id, index) : this.#shares.read(id, index)),
+      pace: () => (this.#inCall() ? FILE_RATE_IN_CALL : 0)
+    })
+    this.#people.signal(to, 'file', {step: 'offer', sid, sdp: offer})
+  }
+
+  // ---------- Saving ----------
+
+  #theirs(contact, remote) {
+    return [...this.all.values()].find(f => !f.mine && f.contact === contact && f.remote === remote)
+  }
+
+  async #save(file) {
+    this.all.set(file.id, file)
+    await this.#db.put('files', file)
+    this.#emit('change', {id: file.id})
+  }
+
+  async #delete(id) {
+    this.all.delete(id)
+    await this.#db.delete('files', id)
+    this.#emit('change', {id})
+  }
+
+  #emit(type, detail) {
+    this.dispatchEvent(new CustomEvent(type, {detail}))
+  }
+}

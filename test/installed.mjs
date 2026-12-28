@@ -38,6 +38,11 @@ try {
   await anna.page.press('#text', 'Enter')
   await timed('Message delivered', () => anna.page.locator('.message', {hasText: 'Leveret'}).waitFor({timeout: 60000}))
 
+  await anna.page.setInputFiles('#chat-file', 'build/icon.png')
+  await anna.page.click('#send')
+  await bo.page.locator('button.contact').click()
+  await timed('Picture fetched directly', () => bo.page.waitForFunction(() => document.querySelector('.photo img')?.naturalWidth > 0, null, {timeout: 60000}))
+
   // The relays must hold a message while the receiver is gone, also when the sender leaves before they return.
   await bo.app.close()
   await anna.page.fill('#text', 'Mens du var væk')
