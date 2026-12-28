@@ -21,6 +21,7 @@ test('text is split into its formatting, and strange input stays text', () => {
   assert.deepEqual(parseText('||**Han** dør||'), [{kind: 'spoiler', parts: [{kind: 'bold', parts: ['Han']}, ' dør']}])
   assert.deepEqual(parseText('```js\nconst a = 1\n```\nslut'), [{kind: 'block', text: 'const a = 1'}, 'slut'])
   assert.deepEqual(parseText('> et\n> to\ntre'), [{kind: 'quote', parts: ['et\nto']}, 'tre'])
+  assert.equal(plainText('> et\nto'), 'et\nto')
   assert.equal(plainText('**Hej** ||hemmeligt|| `x` https://x.dk'), 'Hej ▇▇▇ x https://x.dk')
 })
 

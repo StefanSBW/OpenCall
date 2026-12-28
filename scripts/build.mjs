@@ -27,7 +27,10 @@ await cp(path('node_modules/@shiguredo/rnnoise-wasm/LICENSE'), path('dist/rnnois
 const emojis = JSON.parse(await readFile(path('node_modules/emojibase-data/da/compact.json'), 'utf8'))
 const FLAGS = 9
 const groups = {}
-for (const {unicode, label, tags = [], group, order} of emojis.sort((a, b) => a.order - b.order)) {
+// Windows gets new ones late, and shows an empty box until then.
+const NEWEST = 14
+const known = new Set(JSON.parse(await readFile(path('node_modules/emojibase-data/da/data.json'), 'utf8')).filter(e => e.version <= NEWEST).map(e => e.hexcode))
+for (const {unicode, label, tags = [], group, order} of emojis.filter(e => known.has(e.hexcode)).sort((a, b) => a.order - b.order)) {
   if (group === undefined || group === 2 || group === FLAGS || order === undefined) continue
   ;(groups[group] ??= []).push([unicode, [label, ...tags].join(' ').toLowerCase()])
 }

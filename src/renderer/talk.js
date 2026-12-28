@@ -301,9 +301,9 @@ export class TalkView {
       const none = ![...people.contacts.values()].some(c => c.state !== 'ignored') && !people.groups.size
       $('no-talk').querySelector('h2').textContent = none ? 'Tilføj din første kontakt' : 'Vælg en samtale'
       $('no-talk').querySelector('p').textContent = none
-        ? 'Send din kontaktkode til en ven, eller indsæt deres under "Tilføj kontakt".'
+        ? 'Send din kontaktkode til en ven, eller indsæt den, du har fået.'
         : 'Skriv sammen, ring op, eller hop ind i en gruppes opkald.'
-      $('own-code').hidden = !none
+      $('first-steps').hidden = !none
       return
     }
     const group = isGroup(this.open)

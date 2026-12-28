@@ -304,7 +304,7 @@ window.desktop.onOpenTalk(key => {
   if (people.canOpen(key)) reveal(() => talk.show(key))
 })
 
-$('add-contact').onclick = () => {
+$('add-contact').onclick = $('first-contact').onclick = () => {
   $('their-code').value = ''
   $('add-error').hidden = true
   $('adder').showModal()

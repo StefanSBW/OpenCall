@@ -83,6 +83,6 @@ export const isOnlyEmoji = text => /^(?:\s*\p{RGI_Emoji}){1,6}\s*$/v.test(text)
 
 /** The message without its signs, for notifications and the list of chats. */
 export const plainText = text => {
-  const flat = parts => parts.map(p => (typeof p === 'string' ? p : p.kind === 'spoiler' ? '▇▇▇' : p.kind === 'mention' ? `@${p.text}` : (p.text ?? flat(p.parts)))).join('')
-  return flat(parseText(text))
+  const flat = parts => parts.map(p => (typeof p === 'string' ? p : p.kind === 'spoiler' ? '▇▇▇' : p.kind === 'quote' || p.kind === 'block' ? `${p.text ?? flat(p.parts)}\n` : p.kind === 'mention' ? `@${p.text}` : (p.text ?? flat(p.parts)))).join('')
+  return flat(parseText(text)).trim()
 }
