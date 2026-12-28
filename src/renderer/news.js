@@ -4,6 +4,18 @@
  */
 export const NEWS = [
   {
+    version: '0.6.0',
+    items: [
+      ['Grupper', 'Saml jer i en fast gruppe med fælles chat. Gruppen har sit eget opkald, som I kan hoppe ind og ud af. Der kan være fem i et opkald.'],
+      ['Se sammen', 'Tryk på skærmen med afspil i et opkald. YouTube og film, I selv har, vises i OpenCall. Netflix, Disney+, HBO Max og andre kører i din browser med en lille udvidelse. Pause og spoling gælder for alle.'],
+      ['Mere i chatten', 'Svar på en besked, reagér med en emoji, ret og slet dine egne, nævn nogen med @, og søg med Ctrl+F.'],
+      ['Bedre lyd', 'Kraftig støjfjernelse, lydport, lydstyrke for hver person op til 200 % og en knap, der slår al lyd fra.'],
+      ['Genveje', 'Tryk for at tale og andre genveje, som også virker, mens du spiller.'],
+      ['Forstyr ikke', 'Slå ringetone og notifikationer fra under Indstillinger, eller slå en enkelt samtale fra.'],
+      ['Mere billede for din forbindelse', 'OpenCall sender mindre af det, de andre ikke kigger på. Du kan skjule et billede, vise det i sit eget lille vindue og sætte en grænse for din upload.']
+    ]
+  },
+  {
     version: '0.5.0',
     items: [
       ['Nye indstillinger', 'Alt er samlet ét sted. Du kan blandt andet prøve mikrofon, kamera og højttaler, skrue på ringetonen og vælge, hvilke notifikationer du får.'],

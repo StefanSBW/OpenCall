@@ -2,69 +2,14 @@ import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import {generateSecretKey, getPublicKey} from 'nostr-tools/pure'
 import {contactCode, KEPT, LIVE, parseContactCode, seal, unseal} from '../src/renderer/envelope.js'
-import {People} from '../src/renderer/people.js'
 import {Ringer} from '../src/renderer/ringer.js'
+import {friends, settle, texts, world} from './world.mjs'
 
-const settle = () => new Promise(r => setTimeout(r, 20))
 const person = () => {
   const secret = generateSecretKey()
   return {secret, key: getPublicKey(secret)}
 }
 
-const memoryDb = () => {
-  const stores = {contacts: new Map(), messages: new Map(), outbox: new Map(), seen: new Map()}
-  return {
-    all: async s => structuredClone([...stores[s].values()]),
-    get: async (s, id) => structuredClone(stores[s].get(id)),
-    put: async (s, v) => void stores[s].set(v.key ?? v.id, structuredClone(v)),
-    delete: async (s, id) => void stores[s].delete(id),
-    messages: async (c, n) => [...stores.messages.values()].filter(m => m.contact === c).sort((a, b) => a.at - b.at).slice(-n),
-    deleteMessages: async c => stores.messages.forEach((m, id) => m.contact === c && stores.messages.delete(id))
-  }
-}
-
-/** A pretend relay network that people can leave, and that can lose or repeat messages. */
-const world = () => {
-  const w = {now: 1_800_000_000_000, all: new Map(), held: [], holds: true, log: []}
-  w.join = async (name, key, db = memoryDb()) => {
-    const people = new People({db, profile: {name, picture: ''}, now: () => w.now})
-    await people.load()
-    const node = {people, db, key, name, on: true}
-    w.all.set(key, node)
-    people.start({
-      get open() { return node.on ? 1 : 0 },
-      send: async (to, message, {days = 0} = {}) => {
-        if (!node.on) return false
-        const mail = {from: key, to, message: structuredClone(message), kept: days > 0}
-        w.log.push(mail)
-        const target = w.all.get(to)
-        if (target?.on) target.people.receive(key, mail.message, mail.kept)
-        else if (mail.kept && w.holds) w.held.push(mail)
-        return true
-      }
-    })
-    node.off = () => (node.on = false)
-    node.back = async () => {
-      node.on = true
-      for (const m of w.held.filter(m => m.to === key)) people.receive(m.from, m.message, true)
-      people.tick({fresh: true})
-      await settle()
-    }
-    return node
-  }
-  return w
-}
-const friends = async () => {
-  const w = world()
-  const a = await w.join('Anna', 'a'.repeat(64))
-  const b = await w.join('Bo', 'b'.repeat(64))
-  await a.people.add(b.key)
-  await settle()
-  await b.people.accept(a.key)
-  await settle()
-  return {w, a, b}
-}
-const texts = async (from, to) => (await from.people.messages(to.key, 99)).map(m => m.text ?? m.kind)
 
 test('contact codes catch typing mistakes', () => {
   const {key} = person()
@@ -187,7 +132,7 @@ test('a contact cannot overwrite another message, or confirm one that was not fo
 test('a new name reaches contacts, and an old one arriving late does not win', async () => {
   const {w, a, b} = await friends()
   w.now += 1000
-  a.people.setProfile({name: 'Anna B', picture: ''})
+  a.people.setProfile({key: a.key, name: 'Anna B', picture: ''})
   await settle()
   assert.equal(b.people.contacts.get(a.key).name, 'Anna B')
   await b.people.receive(a.key, {id: 'old', type: 'profile', data: {name: 'Anna'}, at: w.now - 500}, true)

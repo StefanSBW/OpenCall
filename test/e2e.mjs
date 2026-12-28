@@ -99,12 +99,19 @@ try {
   await say(bo, anna, 'Ja! Giv mig 5 minutter')
   await until('Anna gets the answer', async () => (await count(anna.page, '.message.theirs')) === 1)
 
+  // Bo leaves while Anna is writing, and is told about that after getting the message.
+  await anna.page.fill('#text', 'Skriv')
+  await anna.page.waitForTimeout(300)
+  relay.late = true
   await bo.app.close()
   await until('Anna sees that Bo left', async () => (await anna.page.textContent('#talk-status')) === 'Offline')
   await say(anna, bo, 'Skriv når du er tilbage')
   await until('it is sent but not delivered', async () => (await status(anna, 'Skriv når du er tilbage')).includes('Sendt'))
   Object.assign(bo, await launch('Bo', bo.profile))
   await until('Bo keeps the profile and gets what was written meanwhile', () => row(bo, anna).locator('small', {hasText: 'Skriv når du er tilbage'}).first().isVisible())
+  relay.late = false
+  await anna.page.waitForTimeout(1500)
+  assert.match(await row(bo, anna).textContent(), /Skriv når du er tilbage/)
   await row(bo, anna).click()
   await until('Bo still has the old messages', async () => (await count(bo.page, '.message')) === 3)
   await until('now it is delivered', async () => (await status(anna, 'Skriv når du er tilbage')).includes('Leveret'))
@@ -178,7 +185,7 @@ try {
   await shot(anna.page, '3-cameras')
 
   await bo.page.keyboard.press('m')
-  await until('Anna sees that Bo is muted', () => anna.page.locator('.peer.person', {hasText: 'Bo'}).locator('.label i').isVisible())
+  await until('Anna sees that Bo is muted', () => anna.page.locator('.peer.person', {hasText: 'Bo'}).locator('.label .mic-off').isVisible())
   await until('muted Bo is silent', async () => {
     const bosTile = anna.page.locator('.peer.person.speaking', {hasText: 'Bo'})
     for (let i = 0; i < 15; i++) {

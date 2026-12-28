@@ -15,7 +15,7 @@ const withFallback = async (id, open) => {
 export const openMic = ({mic, noise}) =>
   withFallback(mic, async id => {
     const stream = await navigator.mediaDevices.getUserMedia({
-      audio: {...device(id), echoCancellation: true, noiseSuppression: noise, autoGainControl: noise, sampleRate: 48000}
+      audio: {...device(id), echoCancellation: true, noiseSuppression: noise === 'standard', autoGainControl: noise !== 'off', sampleRate: 48000}
     })
     return stream.getAudioTracks()[0]
   })
@@ -36,10 +36,10 @@ export const openCamera = ({cam}) =>
   })
 
 /** Captures the source already chosen in the main process, at its own resolution. */
-export const openScreen = async ({mode, audio}) => {
+export const openScreen = async ({mode, audio, height = 0}) => {
   const {fps, hint} = SCREEN_MODES[mode]
   const stream = await navigator.mediaDevices.getDisplayMedia({
-    video: {frameRate: {ideal: fps, max: fps}},
+    video: {frameRate: {ideal: fps, max: fps}, ...(height && {height: {max: height}, width: {max: Math.round((height * 32) / 9)}})},
     audio: audio && {
       // Leaves OpenCall out of the captured sound, so the others don't hear themselves.
       restrictOwnAudio: true,

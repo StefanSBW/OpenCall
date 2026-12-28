@@ -29,10 +29,10 @@ export class Ringer extends EventTarget {
     return [...this.#outgoing.keys()]
   }
 
-  ring(keys, {code, video}) {
+  ring(keys, {code, video, group = null}) {
     for (const key of keys) {
       // Every ring has its own id, so someone can say no, or leave, and be asked into the same call again.
-      const ring = {call: crypto.randomUUID(), code, video, started: this.#now(), sentAt: this.#now()}
+      const ring = {call: crypto.randomUUID(), code, video, group, started: this.#now(), sentAt: this.#now()}
       this.#outgoing.set(key, ring)
       this.#send(key, ring)
     }
@@ -45,7 +45,8 @@ export class Ringer extends EventTarget {
       if (!ring) continue
       this.#outgoing.delete(key)
       this.#people.signal(key, 'cancel', {call: ring.call})
-      this.#people.missed(key, ring.call)
+      // A group's call goes on without them, and they can see that it is there.
+      if (!ring.group) this.#people.missed(key, ring.call)
     }
   }
 
@@ -73,14 +74,14 @@ export class Ringer extends EventTarget {
     if (this.incoming && now - this.incoming.heardAt >= SILENT_MS) this.#setIncoming(null)
   }
 
-  #send(key, {call, code, video}) {
-    this.#people.signal(key, 'ring', {call, code, video})
+  #send(key, {call, code, video, group}) {
+    this.#people.signal(key, 'ring', {call, code, video, ...(group && {g: group})})
   }
 
   #onSignal({from, type, data}) {
     const call = data?.call
     if (typeof call !== 'string' || call.length > 64) return
-    if (type === 'ring') this.#onRing(from, {call, code: String(data.code), video: data.video === true})
+    if (type === 'ring') this.#onRing(from, {call, code: String(data.code), video: data.video === true, group: data.g ?? null})
     else if (type === 'cancel') {
       if (this.incoming?.call === call && this.incoming.from === from) this.#setIncoming(null)
     } else if (type === 'answer' && this.#outgoing.get(from)?.call === call) {

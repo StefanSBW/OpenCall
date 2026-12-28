@@ -163,6 +163,7 @@ try {
   const copy = join(work, 'OpenCall.ocbackup')
   await saveDialog(anna, copy)
   await anna.page.click('#hint-open')
+  await anna.page.waitForSelector('#backup[open]') // the key is made and saved first
   const key = await anna.page.inputValue('#recovery-key')
   await anna.page.click('#save-backup')
   await until('the backup is saved', async () => (await anna.page.textContent('#backup-status')).includes(copy))

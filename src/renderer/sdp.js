@@ -33,6 +33,9 @@ const h264Rank = fmtp => {
   return {64: 0, '4d': 1, 42: 2}[profile] ?? 3
 }
 
+/** Sends every bit of speech twice, a moment apart, so a lost packet can't be heard. Costs little next to video. */
+export const preferRed = codecs => [...codecs].sort((a, b) => /\/red$/i.test(b.mimeType) - /\/red$/i.test(a.mimeType))
+
 /** H.264 first, because almost every Windows PC encodes it on the graphics card. The rest stay as fallbacks. */
 export const preferH264 = codecs => {
   const rank = c => (/h264/i.test(c.mimeType) ? h264Rank(c.sdpFmtpLine ?? '') : 10)

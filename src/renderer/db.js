@@ -1,6 +1,6 @@
 import {openVault} from './vault.js'
 
-const IN_BACKUP = ['contacts', 'messages', 'outbox', 'seen']
+const IN_BACKUP = ['contacts', 'groups', 'messages', 'early', 'outbox', 'seen']
 
 const done = request =>
   new Promise((resolve, reject) => {
@@ -21,9 +21,13 @@ const finished = tx =>
 export const openDb = async (key, secret) => {
   const vault = await openVault(secret)
   const name = `opencall-safe-${key.slice(0, 32)}`
-  const request = indexedDB.open(name, 1)
-  request.onupgradeneeded = () => {
+  const request = indexedDB.open(name, 2)
+  request.onupgradeneeded = ({oldVersion}) => {
     const db = request.result
+    // Version 2, OpenCall 0.6.0. What version 1 holds is left as it is.
+    db.createObjectStore('groups', {keyPath: 'key'})
+    db.createObjectStore('early', {keyPath: 'id'})
+    if (oldVersion) return
     for (const store of ['outbox', 'seen', 'files', 'about']) db.createObjectStore(store, {keyPath: 'id'})
     db.createObjectStore('contacts', {keyPath: 'key'})
     db.createObjectStore('messages', {keyPath: 'id'}).createIndex('talk', ['contact', 'at'])
@@ -35,7 +39,7 @@ export const openDb = async (key, secret) => {
   const label = (store, value) => `${store}/${value.key ?? value.id}`
   const lock = async (store, value) => {
     if (store === 'seen') return {...value} // only an id and a time
-    const plain = store === 'contacts' ? {key: value.key} : store === 'messages' ? {id: value.id, contact: value.contact, at: value.at} : {id: value.id}
+    const plain = store === 'contacts' || store === 'groups' ? {key: value.key} : store === 'messages' ? {id: value.id, contact: value.contact, at: value.at} : {id: value.id}
     return {...plain, ...(await vault.lock(value, label(store, value)))}
   }
   const unlock = (store, row) => (store === 'seen' || !row ? row : vault.unlock(row, label(store, row)))
@@ -78,6 +82,8 @@ export const openDb = async (key, secret) => {
         })
         return Promise.all(rows.map(row => unlock('messages', row)))
       }),
+    /** How many messages there are with one contact from a certain time on. */
+    countSince: (contact, at) => next(() => done(read('messages').index('talk').count(IDBKeyRange.bound([contact, at], [contact, Infinity])))),
     deleteMessages: contact =>
       next(async () => {
         const ids = await done(read('messages').index('talk').getAllKeys(talk(contact)))

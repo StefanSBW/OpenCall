@@ -25,6 +25,20 @@ const openContext = () => {
   return context
 }
 
+const BLIPS = {
+  join: [[0, 523, 0.12], [0.09, 784, 0.2]],
+  leave: [[0, 523, 0.12], [0.09, 349, 0.2]],
+  on: [[0, 660, 0.1]],
+  off: [[0, 440, 0.1]]
+}
+/** A short sound in a call: 'join', 'leave', 'on' or 'off'. */
+export const blip = name => {
+  if (!prefs.sounds) return
+  const context = openContext()
+  playOn(context, {volume: 0.06, notes: BLIPS[name]}, 1)
+  setTimeout(() => context.close(), 700)
+}
+
 let current = null
 
 const stop = () => {

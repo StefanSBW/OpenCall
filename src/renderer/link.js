@@ -1,5 +1,5 @@
 import {ICE_SERVERS, SCREEN_AUDIO_BITRATE, SCREEN_BUFFER_MS, START_BITRATE_KBPS} from './config.js'
-import {fastVideoStart, highQualityAudio, preferH264} from './sdp.js'
+import {fastVideoStart, highQualityAudio, preferH264, preferRed} from './sdp.js'
 
 export const SLOTS = ['mic', 'cam', 'screen', 'screenAudio']
 const KIND = {mic: 'audio', cam: 'video', screen: 'video', screenAudio: 'audio'}
@@ -19,6 +19,7 @@ export class MediaLink {
   #events
   #slots = {}
   #wanted = {}
+  #shape = {} // slot → what this person needs of it, see upload.js
   #candidates = []
   #work = Promise.resolve()
   #recovery = null
@@ -79,6 +80,13 @@ export class MediaLink {
     return this.#run(() => this.#apply(slot))
   }
 
+  /** Sends less of a picture that this person shows small, or nothing of one they have hidden. */
+  setShape(slot, shape) {
+    if (JSON.stringify(shape) === JSON.stringify(this.#shape[slot])) return
+    this.#shape[slot] = shape
+    return this.#run(() => this.#apply(slot))
+  }
+
   handleSignal({offer, answer, candidate, restart}) {
     return this.#run(async () => {
       if (offer) await this.#acceptOffer(offer)
@@ -110,7 +118,7 @@ export class MediaLink {
     if (slot === 'screen' || slot === 'screenAudio') transceiver.receiver.jitterBufferTarget = SCREEN_BUFFER_MS
     if (KIND[slot] === 'video') {
       transceiver.setCodecPreferences(preferH264(RTCRtpReceiver.getCapabilities('video').codecs))
-    }
+    } else if (slot === 'mic') transceiver.setCodecPreferences(preferRed(RTCRtpReceiver.getCapabilities('audio').codecs))
   }
 
   // One step at a time, so signalling and track changes can't interleave.
@@ -164,13 +172,15 @@ export class MediaLink {
     if (sender.track !== wanted.track) await sender.replaceTrack(wanted.track)
     const params = sender.getParameters()
     if (!wanted.track || !params.encodings?.length) return
-    const {bitrate, fps} = wanted.limits
+    const {bitrate, fps, scale = 1, active = true} = {...wanted.limits, ...this.#shape[slot]}
     const encoding = params.encodings[0]
     if (bitrate) encoding.maxBitrate = bitrate
     if (KIND[slot] === 'audio') {
       encoding.priority = 'high'
       encoding.networkPriority = 'high'
     } else {
+      encoding.active = active
+      encoding.scaleResolutionDownBy = scale
       if (fps) encoding.maxFramerate = fps
       // When the line or the PC can't keep up, drop frames rather than resolution.
       params.degradationPreference = 'maintain-resolution'

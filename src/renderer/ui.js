@@ -2,10 +2,23 @@ export const $ = id => document.getElementById(id)
 
 export const make = (tag, className = '', text = '') => Object.assign(document.createElement(tag), {className, textContent: text})
 
-export const prefs = {name: '', code: '', mic: '', cam: '', speaker: '', noise: true, days: 30, mode: 'smooth', notices: true, preview: true, ring: 100, seenVersion: ''}
+export const prefs = {
+  name: '', code: '', seenVersion: '', days: 30,
+  mic: '', cam: '', speaker: '',
+  noise: 'standard', // 'off', 'standard' (the browser's own) or 'strong' (RNNoise)
+  gain: 100, // the microphone's volume in percent
+  gate: 0, // sounds quieter than this many dB above -80 are left out; 0 lets everything through
+  talk: 'open', // or 'push': only heard while a key is held down
+  keys: {talk: null, mute: null, deafen: null},
+  volumes: {}, // how loud others are, in percent, by contact key
+  mode: 'smooth', height: 0, upload: 0, // for shared screens, and for everything we send in Mbit/s
+  notices: true, preview: true, ring: 100, sounds: true, busy: false, zoom: 100
+}
 try {
   Object.assign(prefs, JSON.parse(localStorage.getItem('prefs') ?? '{}'))
 } catch {}
+// Until version 0.5.0 it was only on or off.
+if (typeof prefs.noise === 'boolean') prefs.noise = prefs.noise ? 'standard' : 'off'
 export const savePrefs = change => localStorage.setItem('prefs', JSON.stringify(Object.assign(prefs, change)))
 
 let noticeTimer

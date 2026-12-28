@@ -8,6 +8,7 @@ export const startRelay = () =>
     const recent = []
     const kept = []
     const seen = []
+    const made = {events: seen, late: false}
     const matches = (filter, event) =>
       (!filter.kinds || filter.kinds.includes(event.kind)) &&
       (!filter.since || event.created_at >= filter.since) &&
@@ -20,7 +21,8 @@ export const startRelay = () =>
         const [type, a, ...filters] = JSON.parse(raw)
         if (type === 'REQ') {
           subs.get(ws).set(a, filters)
-          for (const e of [...kept, ...recent]) if (filters.some(f => matches(f, e))) ws.send(JSON.stringify(['EVENT', a, e]))
+          // Some relays also hand out short-lived events a little late. Turn that on with `late`.
+          for (const e of [...kept, ...recent, ...(made.late ? seen.filter(e => e.kind === 21059) : [])]) if (filters.some(f => matches(f, e))) ws.send(JSON.stringify(['EVENT', a, e]))
           ws.send(JSON.stringify(['EOSE', a]))
         } else if (type === 'CLOSE') subs.get(ws).delete(a)
         else if (type === 'EVENT') {
@@ -38,12 +40,11 @@ export const startRelay = () =>
       })
     })
     server.on('listening', () =>
-      resolve({
+      resolve(Object.assign(made, {
         url: `ws://127.0.0.1:${server.address().port}`,
-        events: seen,
         close: () => {
           for (const c of server.clients) c.terminate()
           server.close()
         }
-      }))
+      })))
   })
