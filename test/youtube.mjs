@@ -14,6 +14,10 @@ await withApps(async ({launch}) => {
       const text = await anna.page.textContent('#watch-status')
       return /^Spiller · 0:(0[5-9]|[1-5]\d)/.test(text) || `${await anna.page.textContent('#watch-title')}: ${text}`
     }, 40_000)
+  } catch (err) {
+    // What YouTube itself says is hidden inside its player.
+    for (const frame of anna.page.frames().slice(1)) console.log(frame.url(), await frame.evaluate(() => document.body.innerText).catch(e => e.message))
+    throw err
   } finally {
     await shot(anna, 'y1-youtube')
   }

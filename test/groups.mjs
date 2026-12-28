@@ -58,6 +58,7 @@ await withApps(async ({launch}) => {
   await until('reactions are counted', async () => (await last(erik).locator('.reactions b').textContent()) === '2')
 
   await say(carl, 'Jeg har popkron')
+  await until('Carl sees his own message', async () => (await last(carl).textContent()).includes('popkron'))
   await carl.page.press('#text', 'ArrowUp')
   assert.equal(await carl.page.inputValue('#text'), 'Jeg har popkron')
   await carl.page.fill('#text', 'Jeg har popcorn 🍿')

@@ -69,6 +69,7 @@ try {
   console.log('PASS')
 } catch (err) {
   console.error(err)
+  for (const p of [anna, bo]) console.log(`${p.name} shows:`, await p.page.innerText('#people').catch(() => 'closed'))
   process.exitCode = 1
 } finally {
   for (const p of [...new Set([...people, anna, bo])]) {
