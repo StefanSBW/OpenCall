@@ -87,9 +87,11 @@ export class FilesView {
   }
 
   #mine(file) {
-    const missing = file.to.filter(k => !file.got.includes(k))
+    if (file.state === 'done') {
+      return {status: `${sizeText(file.size)} · Hentet af ${file.to.length > 1 ? 'alle' : this.#names(file.to)} · Deles ikke længere`, actions: [['Fjern', () => this.#files.dismiss(file.id), 'link']]}
+    }
     const status = [sizeText(file.size), `Deles med ${this.#names(file.to)}`]
-    if (file.got.length) status.push(missing.length ? `Hentet af ${this.#names(file.got)}` : 'Hentet af alle')
+    if (file.got.length) status.push(`Hentet af ${this.#names(file.got)}`)
     return {status: status.join(' · '), actions: [['Stop deling', () => this.#files.stopSharing(file.id)]]}
   }
 

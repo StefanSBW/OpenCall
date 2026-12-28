@@ -26,7 +26,9 @@ contextBridge.exposeInMainWorld('desktop', {
     write: call('shares:write'),
     finish: call('shares:finish'),
     forget: call('shares:forget'),
-    show: call('shares:show')
+    show: call('shares:show'),
+    folder: call('shares:folder'),
+    chooseFolder: call('shares:chooseFolder')
   },
   backup: {status: call('backup:status'), choose: call('backup:choose'), write: call('backup:write')},
   setBackground: change => ipcRenderer.invoke('background:set', change),
@@ -36,7 +38,8 @@ contextBridge.exposeInMainWorld('desktop', {
   onAwake: on('computer:awake'),
   listScreens: () => ipcRenderer.invoke('screen:list'),
   chooseScreen: choice => ipcRenderer.invoke('screen:choose', choice),
-  onUpdate: on('update:ready'),
+  onUpdate: on('update:status'),
+  checkUpdate: call('update:check'),
   installUpdate: () => ipcRenderer.invoke('update:install'),
   setCallActive: active => ipcRenderer.invoke('call:active', active)
 })

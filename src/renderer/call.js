@@ -1,10 +1,10 @@
 import {CAMERA, MIC_BITRATE, SCREEN_AUDIO_BITRATE, SCREEN_MODES} from './config.js'
 import {icons} from './icons.js'
-import {listDevices, openCamera, openMic, openScreen} from './media.js'
+import {openCamera, openMeter, openMic, openScreen} from './media.js'
 import {CallSession} from './session.js'
 import {readVideoStats} from './stats.js'
 import {Tile} from './tile.js'
-import {$, copyFrom, notify, prefs, savePrefs} from './ui.js'
+import {$, copyFrom, notify, prefs} from './ui.js'
 
 const ALONE_MS = 5000 // a short drop-out shouldn't end the call
 const CONNECT_MS = 45_000
@@ -28,7 +28,7 @@ let meter = null
 /** 'end' ({met, seconds}) after every call. */
 export const callEvents = new EventTarget()
 
-const deviceError = (what, err) => {
+export const deviceError = (what, err) => {
   console.warn(what, err)
   if (err.name === 'NotFoundError') return `Der blev ikke fundet ${what === 'mikrofon' ? 'en mikrofon' : 'et kamera'}.`
   if (err.name === 'NotAllowedError') return `Windows giver ikke OpenCall adgang til ${what}. Tjek Privatliv og sikkerhed i Windows-indstillinger.`
@@ -241,6 +241,7 @@ const openPicker = async () => {
   $('sources').textContent = 'Henter skærme og vinduer…'
   $('share-audio').checked = env.ownAudioExcluded
   $('echo-warning').hidden = env.ownAudioExcluded
+  document.querySelector(`[name=mode][value=${prefs.mode}]`).checked = true
   $('picker').showModal()
   let sources = []
   for (let tries = 0; !sources.length && tries < 3 && $('picker').open; tries++) {
@@ -275,39 +276,23 @@ $('share').onclick = () => {
   startScreen({id: chosen, mode: document.querySelector('[name=mode]:checked').value, audio: $('share-audio').checked})
 }
 
+// ---------- Another device ----------
 
-// ---------- Settings ----------
-
-export const openSettings = async () => {
-  const devices = await listDevices()
-  for (const [kind, list] of Object.entries(devices)) {
-    const select = $(`set-${kind}`)
-    select.replaceChildren(
-      new Option('Windows-standard', ''),
-      ...list.filter(d => d.deviceId !== 'default').map(d => new Option(d.label || 'Ukendt enhed', d.deviceId))
-    )
-    select.value = prefs[kind]
-    if (select.selectedIndex < 0) select.value = ''
-  }
-  $('set-noise').checked = prefs.noise
-  $('settings').showModal()
-}
 const restartMic = async () => {
   if (!session) return
   const muted = local.mic && !local.micOn
   await startMic()
   if (muted && local.micOn) await toggleMic()
 }
-$('set-mic').onchange = e => (savePrefs({mic: e.target.value}), restartMic())
-$('set-noise').onchange = e => (savePrefs({noise: e.target.checked}), restartMic())
-$('set-cam').onchange = e => {
-  savePrefs({cam: e.target.value})
-  if (local.cam) startCamera()
+/** What to do in a running call when another microphone, camera or speaker has been chosen. */
+export const deviceChanged = {
+  mic: restartMic,
+  cam: () => local.cam && startCamera(),
+  speaker: () => {
+    for (const tile of tiles.values()) tile.setSpeaker(prefs.speaker)
+  }
 }
-$('set-speaker').onchange = e => {
-  savePrefs({speaker: e.target.value})
-  for (const tile of tiles.values()) tile.setSpeaker(prefs.speaker)
-}
+
 // ---------- Controls ----------
 
 $('toggle-mic').onclick = toggleMic
@@ -409,21 +394,10 @@ function render() {
 
 const startMeter = track => {
   stopMeter()
-  const context = new AudioContext()
-  const analyser = context.createAnalyser()
-  analyser.fftSize = 1024
-  context.createMediaStreamSource(new MediaStream([track])).connect(analyser)
-  const samples = new Float32Array(analyser.fftSize)
-  meter = {
-    context,
-    level: () => {
-      analyser.getFloatTimeDomainData(samples)
-      return Math.sqrt(samples.reduce((sum, x) => sum + x * x, 0) / samples.length)
-    }
-  }
+  meter = openMeter(track)
 }
 const stopMeter = () => {
-  meter?.context.close()
+  meter?.close()
   meter = null
 }
 

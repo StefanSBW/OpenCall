@@ -16,7 +16,7 @@ const plainName = name =>
  */
 const createShares = () => {
   const settings = path.join(app.getPath('userData'), 'shares.json')
-  const known = {mine: {}, theirs: {}}
+  const known = {mine: {}, theirs: {}, folder: null}
   try {
     Object.assign(known, JSON.parse(fs.readFileSync(settings, 'utf8')))
   } catch {}
@@ -32,9 +32,18 @@ const createShares = () => {
     return Boolean(info?.isFile() && info.size === mine.size && info.mtimeMs === mine.changed)
   }
 
+  const folderNow = () => known.folder ?? app.getPath('downloads')
+
   const freeName = async name => {
-    const folder = app.getPath('downloads')
-    await fsp.mkdir(folder, {recursive: true})
+    let folder = folderNow()
+    try {
+      await fsp.mkdir(folder, {recursive: true})
+    } catch (err) {
+      // The chosen folder may be on a drive that isn't there right now.
+      console.warn('download folder', err.message)
+      folder = app.getPath('downloads')
+      await fsp.mkdir(folder, {recursive: true})
+    }
     const {name: base, ext} = path.parse(plainName(name))
     const taken = new Set(Object.values(known.theirs).map(t => t.file))
     for (let n = 1; ; n++) {
@@ -44,6 +53,13 @@ const createShares = () => {
   }
 
   return {
+    /** Where new downloads are put. One that has begun stays where it is. */
+    folder: folderNow,
+    setFolder: async folder => {
+      known.folder = folder
+      await save()
+    },
+
     /** Offers a file the user has picked. Returns {name, size}, or null if it isn't an ordinary file. */
     add: async (id, file) => {
       const info = isId(id) && file ? await fsp.stat(file).catch(() => null) : null

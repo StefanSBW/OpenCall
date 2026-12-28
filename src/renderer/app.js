@@ -1,5 +1,5 @@
 import {MAILBOX_RELAYS} from './config.js'
-import {callEvents, currentCall, endCall, enterCall, hasGuest, inThisCall, openSettings, setGuest} from './call.js'
+import {callEvents, currentCall, endCall, enterCall, hasGuest, inThisCall, setGuest} from './call.js'
 import {openDb} from './db.js'
 import {contactCode, parseContactCode} from './envelope.js'
 import {Files} from './files.js'
@@ -9,6 +9,7 @@ import {Mailbox} from './mailbox.js'
 import {cleanName, cleanPicture, People} from './people.js'
 import {Ringer} from './ringer.js'
 import {newRoomCode, parseRoomCode} from './room-code.js'
+import {newsAfterUpdate, openSettings, skipNews} from './settings.js'
 import {ringTone} from './sound.js'
 import {nameOf, TalkView} from './talk.js'
 import {$, choosePicture, copyFrom, make, notify, prefs, savePrefs, setAvatar} from './ui.js'
@@ -74,6 +75,7 @@ $('restore-form').onsubmit = async e => {
     await db.close()
     // The profile comes last, so a restore that is cut short changes nothing.
     await window.desktop.saveProfile({name: cleanName(name), picture: cleanPicture(picture), secret, recovery: key})
+    skipNews()
     location.reload()
   } catch (err) {
     console.warn('restore', err)
@@ -105,6 +107,7 @@ const createProfile = unreadable =>
       const made = {name, picture: picture.get(), secret: bytesToHex(generateSecretKey())}
       try {
         await window.desktop.saveProfile(made)
+        skipNews()
         $('welcome').hidden = true
         resolve(made)
       } catch (err) {
@@ -213,6 +216,11 @@ addEventListener('pagehide', () => {
   if (!resuming) ringer.cancel()
 })
 
+// ---------- Notifications ----------
+
+/** Shows a notification from Windows. Calls always get through. */
+const tell = notice => (notice.call || prefs.notices) && window.desktop.notify(notice)
+
 // ---------- Files ----------
 
 const shareWith = async (picked, keys) => {
@@ -236,7 +244,7 @@ const filesView = new FilesView({files, people, pick: pickReceivers, back: () =>
 $('open-files').onclick = showFiles
 addEventListener('focus', () => filesView.render())
 files.addEventListener('offered', ({detail: {file}}) =>
-  window.desktop.notify({title: `${nameOf(people.contacts.get(file.contact))} deler en fil`, body: `${file.name} · ${sizeText(file.size)}`, talk: 'files'}))
+  tell({title: `${nameOf(people.contacts.get(file.contact))} deler en fil`, body: `${file.name} · ${sizeText(file.size)}`, talk: 'files'}))
 files.addEventListener('failed', ({detail: {file, full}}) =>
   notify(full ? `Der er ikke plads til ${file.name} på computeren.` : `${file.name} kunne ikke gemmes på computeren.`))
 setInterval(() => files.sweep(), 3_600_000)
@@ -263,11 +271,11 @@ const drawUnread = () => {
 people.addEventListener('change', drawUnread)
 people.addEventListener('message', ({detail: {contact, message, isNew}}) => {
   if (!isNew || message.mine) return
-  const body = message.kind === 'text' ? message.text : message.kind === 'picture' ? 'Sendte et billede' : 'Ubesvaret opkald'
-  window.desktop.notify({title: nameOf(people.contacts.get(contact)), body, talk: contact})
+  const body = message.kind === 'text' ? (prefs.preview ? message.text : 'Ny besked') : message.kind === 'picture' ? 'Sendte et billede' : 'Ubesvaret opkald'
+  tell({title: nameOf(people.contacts.get(contact)), body, talk: contact})
 })
 people.addEventListener('request', ({detail: {contact}}) =>
-  window.desktop.notify({title: contact.name, body: 'Vil være din kontakt', talk: contact.key}))
+  tell({title: contact.name, body: 'Vil være din kontakt', talk: contact.key}))
 window.desktop.onOpenTalk(key => {
   if (key === 'files') {
     if (currentCall()) document.body.classList.add('panel')
@@ -319,6 +327,7 @@ let resuming = false
 
 /** Joins a call, and tells the user if it can't start. */
 const join = async options => {
+  $('settings').close() // it would cover the call, and may be using the camera
   // Coming back to a room needs a new identity there, or the others mistake us for the old connection.
   // Only a fresh page has one, so pick up from here after a reload.
   if (usedCodes.has(options.code)) {
@@ -382,7 +391,7 @@ ringer.addEventListener('incoming', () => {
   $('incoming-text').hidden = !$('incoming-text').textContent
   $('incoming').showModal()
   $('answer').focus()
-  window.desktop.notify({title: `${nameOf(contact)} ringer`, body: 'Åbn OpenCall for at svare.', talk: ring.from, call: true})
+  tell({title: `${nameOf(contact)} ringer`, body: 'Åbn OpenCall for at svare.', talk: ring.from, call: true})
 })
 
 const answer = async (ring, video) => {
@@ -559,37 +568,16 @@ $('toggle-panel').onclick = () => {
   talk.render()
 }
 
-const drawBackground = ({supported, stay, start}) => {
-  $('background').hidden = !supported
-  $('set-stay').checked = stay
-  $('set-start').checked = start
-}
-$('open-settings').onclick = $('call-settings').onclick = async () => {
-  drawBackground((await window.desktop.env()).background)
-  $('set-days').value = String(prefs.days)
-  $('pictures-used').textContent = `Billederne fylder ${sizeText(await files.used())} på din computer. Dem, du har gemt et andet sted, bliver aldrig slettet.`
-  openSettings()
-}
+$('open-settings').onclick = () => openSettings(files, 'general')
+$('call-settings').onclick = () => openSettings(files, 'media')
 $('set-days').onchange = e => {
   savePrefs({days: Number(e.target.value)})
   files.sweep()
 }
-$('set-stay').onchange = e => window.desktop.setBackground({stay: e.target.checked})
-$('set-start').onchange = e => window.desktop.setBackground({start: e.target.checked})
-
-// The offer to restart is in the contact list, which a call hides, so an update never interrupts one.
-const showUpdate = version => {
-  if (!version) return
-  $('update').textContent = `Genstart og opdatér til ${version}`
-  $('update').hidden = false
+$('edit-profile').onclick = () => {
+  $('settings').close()
+  $('me').click()
 }
-$('version').textContent = `Version ${env.version}`
-$('update').onclick = () => {
-  $('update').disabled = true
-  window.desktop.installUpdate()
-}
-showUpdate(env.newVersion)
-window.desktop.onUpdate(showUpdate)
 
 $('app').hidden = false
 refreshBackup()
@@ -598,7 +586,8 @@ drawUnread()
 
 const resume = sessionStorage.getItem('resume')
 sessionStorage.removeItem('resume')
-if (resume) {
+if (!resume) newsAfterUpdate()
+else {
   const options = JSON.parse(resume)
   const contact = people.contacts.get(options.from)
   if ((await join(options)) && contact) welcome(contact)

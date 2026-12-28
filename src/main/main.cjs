@@ -33,7 +33,6 @@ let sources = []
 let pendingShare = null
 let blocker = null
 let updates = null
-let newVersion = null
 let background = null
 const files = createFiles()
 let shares = null
@@ -121,13 +120,12 @@ const createWindow = ({hidden = false} = {}) => {
   win.loadURL(`${ORIGIN}/`)
 }
 
-ipcMain.handle('env', event => (fromApp(event) ? {devRelays, ownAudioExcluded, version: app.getVersion(), newVersion, background: background.settings()} : null))
-
-ipcMain.handle('update:install', event => {
-  if (fromApp(event)) updates?.install()
-})
+ipcMain.handle('env', event => (fromApp(event) ? {devRelays, ownAudioExcluded, version: app.getVersion(), update: updates.status(), background: background.settings()} : null))
 
 const handle = (channel, act) => ipcMain.handle(channel, (event, ...args) => (fromApp(event) ? act(...args) : null))
+
+handle('update:check', () => updates.check())
+handle('update:install', () => void updates.install())
 
 handle('profile:load', async () => {
   const profile = await loadProfile()
@@ -154,6 +152,13 @@ handle('files:save', async (id, name) => {
 for (const act of ['add', 'stop', 'ready', 'read', 'begin', 'write', 'finish', 'forget', 'show']) {
   handle(`shares:${act}`, (...args) => shares[act](...args))
 }
+
+handle('shares:folder', () => shares.folder())
+handle('shares:chooseFolder', async () => {
+  const {canceled, filePaths} = await dialog.showOpenDialog(win, {defaultPath: shares.folder(), properties: ['openDirectory', 'createDirectory']})
+  if (!canceled && filePaths[0]) await shares.setFolder(filePaths[0])
+  return shares.folder()
+})
 
 handle('backup:status', () => backup.status())
 handle('backup:choose', async () => {
@@ -246,10 +251,7 @@ else {
     background = createBackground({open: showWindow, icon: path.join(DIST, 'icon.png')})
     createWindow({hidden: process.argv.includes('--hidden') && background.staysOpen()})
     powerMonitor.on('resume', () => win?.webContents.send('computer:awake'))
-    updates = startUpdates(version => {
-      newVersion = version
-      win?.webContents.send('update:ready', version)
-    })
+    updates = startUpdates(status => win?.webContents.send('update:status', status))
   })
 
   app.on('window-all-closed', () => app.quit())

@@ -18,7 +18,8 @@ const cleanSide = raw => (Number.isInteger(raw) && raw > 0 && raw < 30_000 ? raw
  * An offered file stays where it is on the sender's computer. Whoever it is offered to can download it straight
  * from there while both are online, and gets an ordinary file in their downloads folder.
  *
- * Records: {id, type: 'picture' | 'share', mine, name, size, at, …}. Ours have `to` (who may fetch it) and `got` (who has).
+ * Records: {id, type: 'picture' | 'share', mine, name, size, at, …}. Ours have `to` (who may fetch it) and `got` (who has),
+ * and a share gets the state 'done' when everyone has it and it is no longer offered.
  * Theirs have `contact`, `remote` (its id on their side) and `state`: 'offered', 'wanted', 'have' or 'gone'.
  *
  * Events: 'change' ({id}, or no detail when the lists changed), 'offered' ({file}), 'failed' ({file, full}).
@@ -50,6 +51,8 @@ export class Files extends EventTarget {
 
   async load() {
     for (const file of await this.#db.all('files')) this.all.set(file.id, file)
+    // Files that everyone had already fetched before OpenCall began to stop by itself.
+    for (const file of this.list('share', true)) await this.#finishShare(file.id)
     this.sweep()
   }
 
@@ -140,7 +143,7 @@ export class Files extends EventTarget {
     this.#stop(id)
     await this.#save({...this.all.get(id), state: 'offered'})
   }
-  /** Takes someone else's file off our list. A file we have downloaded stays in the folder. */
+  /** Takes someone else's file, or one we have finished sharing, off our list. The file itself stays where it is. */
   async dismiss(id) {
     this.#stop(id)
     await this.#delete(id)
@@ -156,6 +159,15 @@ export class Files extends EventTarget {
   async delivered(from, id) {
     const file = this.all.get(id)
     if (file?.mine && file.to.includes(from) && !file.got.includes(from)) await this.#save({...file, got: [...file.got, from]})
+    await this.#finishShare(id)
+  }
+
+  /** Stops offering a file when everyone has it. The file itself is left alone. */
+  async #finishShare(id) {
+    const file = this.all.get(id)
+    if (file?.type !== 'share' || !file.mine || file.state === 'done' || file.to.some(k => !file.got.includes(k))) return
+    await this.#shares.stop(id)
+    await this.#save({...file, state: 'done'})
   }
 
   // ---------- Cleaning up ----------
@@ -188,8 +200,10 @@ export class Files extends EventTarget {
       } else if (file.mine && file.to.includes(key)) {
         for (const s of this.#sending.values()) if (s.file === file.id && s.to === key) s.transfer.close(new Error('removed'))
         const to = file.to.filter(k => k !== key)
-        if (to.length) await this.#save({...file, to})
-        else {
+        if (to.length) {
+          await this.#save({...file, to})
+          await this.#finishShare(file.id)
+        } else {
           await this.#shares.stop(file.id)
           await this.#delete(file.id)
         }
