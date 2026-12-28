@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<title>OpenCall</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="home">
+  <form id="join-form" autocomplete="off">
+    <h1>OpenCall</h1>
+    <label for="name">Dit navn</label>
+    <input id="name" maxlength="40" required spellcheck="false">
+    <label for="code">Rumkode</label>
+    <div class="row">
+      <input id="code" class="code" placeholder="xxxx-xxxx-xxxx-xxxx" required spellcheck="false">
+      <button type="button" id="new-code" class="quiet">Ny kode</button>
+    </div>
+    <p class="hint">Alle med den samme kode havner i det samme opkald. I kan bruge den samme kode hver gang.</p>
+    <p id="join-error" class="error" role="alert" hidden></p>
+    <button type="submit" id="join" class="primary">Gå ind i rummet</button>
+  </form>
+</main>
+
+<main id="call" hidden>
+  <div id="notice" role="status" hidden></div>
+  <section id="stage"></section>
+  <section id="tiles"></section>
+  <div id="waiting">
+    <h2>Venter på de andre</h2>
+    <p>Send dem rumkoden:</p>
+    <button id="copy-code" class="code-button" title="Kopiér rumkoden"></button>
+    <p id="relay-status" class="hint"></p>
+  </div>
+  <nav id="controls">
+    <button id="toggle-mic" title="Mikrofon (M)"></button>
+    <button id="toggle-cam" title="Kamera (V)"></button>
+    <button id="toggle-screen" title="Del skærm (S)"></button>
+    <button id="open-settings" title="Indstillinger"></button>
+    <button id="leave" class="danger" title="Forlad opkaldet"></button>
+  </nav>
+</main>
+
+<dialog id="picker">
+  <h2>Hvad vil du dele?</h2>
+  <div id="sources"></div>
+  <fieldset id="modes">
+    <legend>Kvalitet</legend>
+    <label><input type="radio" name="mode" value="smooth" checked> <span><b>Flydende</b> Film og spil, 60 billeder i sekundet</span></label>
+    <label><input type="radio" name="mode" value="sharp"> <span><b>Skarp</b> Tekst og programmer, 30 billeder i sekundet</span></label>
+  </fieldset>
+  <label class="check"><input type="checkbox" id="share-audio"> <span>Del også computerens lyd</span></label>
+  <p id="echo-warning" class="hint" hidden>På denne Windows-version kommer opkaldets lyd med, så de andre kan høre sig selv. Det kræver Windows 11 at undgå.</p>
+  <div class="actions">
+    <button type="button" class="quiet" data-close>Annuller</button>
+    <button type="button" id="share" class="primary" disabled>Del</button>
+  </div>
+</dialog>
+
+<dialog id="settings">
+  <h2>Indstillinger</h2>
+  <label for="set-mic">Mikrofon</label><select id="set-mic"></select>
+  <label for="set-cam">Kamera</label><select id="set-cam"></select>
+  <label for="set-speaker">Højttaler</label><select id="set-speaker"></select>
+  <label class="check"><input type="checkbox" id="set-noise"> <span>Støjreduktion og automatisk lydstyrke</span></label>
+  <p class="hint">Slå det fra, hvis du har en god mikrofon i et stille rum. Så lyder stemmen mere naturlig.</p>
+  <label>Rumkode</label>
+  <button type="button" id="settings-code" class="code-button" title="Kopiér rumkoden"></button>
+  <div class="actions"><button type="button" class="primary" data-close>Færdig</button></div>
+</dialog>
+<script type="module" src="app.js"></script>
+</body>
+</html>

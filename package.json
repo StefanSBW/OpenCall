@@ -1,0 +1,39 @@
+{
+  "name": "opencall",
+  "productName": "OpenCall",
+  "version": "0.1.0",
+  "description": "Minimalistisk P2P-program til video, lyd og skærmdeling",
+  "author": "OpenCall",
+  "private": true,
+  "license": "UNLICENSED",
+  "main": "src/main/main.cjs",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "start": "npm run build && electron .",
+    "test": "node --test test/unit.test.mjs",
+    "test:e2e": "npm run build && node test/e2e.mjs",
+    "test:quality": "node test/quality.mjs",
+    "dist": "npm run build && node scripts/dist.cjs"
+  },
+  "build": {
+    "appId": "app.opencall.desktop",
+    "publish": null,
+    "files": ["src/main/**", "dist/**", "package.json", "!node_modules/**"],
+    "directories": { "output": "release", "buildResources": "build" },
+    "electronLanguages": ["en-US", "da"],
+    "win": { "icon": "build/icon.png" },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "artifactName": "OpenCall-Setup-${version}.${ext}"
+    }
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0",
+    "esbuild": "0.28.2",
+    "playwright-core": "1.66.1",
+    "trystero": "0.27.0",
+    "ws": "8.23.4"
+  }
+}
