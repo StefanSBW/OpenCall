@@ -43,7 +43,7 @@ window.run = async () => {
     const r = [...(await b.stats()).values()]
     const pick = (kind, id) => r.find(s => s.type === 'inbound-rtp' && s.trackIdentifier === id)
     const v = pick('video', b.track('screen').id), s = pick('audio', b.track('screenAudio').id)
-    return {t: v.timestamp, vb: v.bytesReceived, ab: s.bytesReceived, codec: r.find(c => c.id === v.codecId)?.mimeType, w: v.frameWidth, h: v.frameHeight, fps: v.framesPerSecond, opus: r.find(c => c.id === s.codecId)?.sdpFmtpLine}
+    return {vd: v.jitterBufferDelay, ve: v.jitterBufferEmittedCount, sd: s.jitterBufferDelay, se: s.jitterBufferEmittedCount, vp: v.estimatedPlayoutTimestamp, sp: s.estimatedPlayoutTimestamp, freezes: v.freezeCount, t: v.timestamp, vb: v.bytesReceived, ab: s.bytesReceived, codec: r.find(c => c.id === v.codecId)?.mimeType, w: v.frameWidth, h: v.frameHeight, fps: v.framesPerSecond, opus: r.find(c => c.id === s.codecId)?.sdpFmtpLine}
   }
   const first = []
   for (let i = 0; i < 3; i++) { await new Promise(r => setTimeout(r, 1000)); first.push((x => x.w + 'x' + x.h + '@' + x.fps)(await read())) }
@@ -52,7 +52,8 @@ window.run = async () => {
   const peak = an.map(x => { const d = new Float32Array(x.frequencyBinCount); x.getFloatFrequencyData(d); return Math.round(d.indexOf(Math.max(...d)) * ctx.sampleRate / x.fftSize) })
   const kbps = k => Math.round((q[k] - p[k]) * 8 / (q.t - p.t))
   const send = [...(await a.stats()).values()].find(s => s.type === 'outbound-rtp' && s.kind === 'video' && s.frameWidth)
-  return {firstSeconds: first, video: q.codec + ' ' + q.w + 'x' + q.h + '@' + q.fps, videoKbps: kbps('vb'), audioKbps: kbps('ab'), leftHz: peak[0], rightHz: peak[1], opus: q.opus, limited: send?.qualityLimitationReason, encoder: send?.encoderImplementation}
+  const ms = (d, e) => Math.round((q[d] - p[d]) / (q[e] - p[e]) * 1000)
+  return {firstSeconds: first, videoBufferMs: ms('vd', 've'), soundBufferMs: ms('sd', 'se'), soundAheadMs: Math.round(q.sp - q.vp), freezes: q.freezes, video: q.codec + ' ' + q.w + 'x' + q.h + '@' + q.fps, videoKbps: kbps('vb'), audioKbps: kbps('ab'), leftHz: peak[0], rightHz: peak[1], opus: q.opus, limited: send?.qualityLimitationReason, encoder: send?.encoderImplementation}
 }`
 const {outputFiles: [{text}]} = await build({
   stdin: {contents: entry, resolveDir: new URL('../src/renderer', import.meta.url).pathname}, bundle: true, format: 'iife', write: false

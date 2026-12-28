@@ -1,4 +1,4 @@
-import {ICE_SERVERS, SCREEN_AUDIO_BITRATE, START_BITRATE_KBPS} from './config.js'
+import {ICE_SERVERS, SCREEN_AUDIO_BITRATE, SCREEN_BUFFER_MS, START_BITRATE_KBPS} from './config.js'
 import {fastVideoStart, highQualityAudio, preferH264} from './sdp.js'
 
 export const SLOTS = ['mic', 'cam', 'screen', 'screenAudio']
@@ -106,6 +106,8 @@ export class MediaLink {
 
   #adopt(slot, transceiver) {
     this.#slots[slot] = transceiver
+    // The same buffer on both keeps the sound in step with the picture.
+    if (slot === 'screen' || slot === 'screenAudio') transceiver.receiver.jitterBufferTarget = SCREEN_BUFFER_MS
     if (KIND[slot] === 'video') {
       transceiver.setCodecPreferences(preferH264(RTCRtpReceiver.getCapabilities('video').codecs))
     }

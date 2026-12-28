@@ -74,6 +74,20 @@ $('join-form').onsubmit = async event => {
   }
 }
 
+// The offer to restart is on the home screen only, so an update never interrupts a call.
+const showUpdate = version => {
+  if (!version) return
+  $('update').textContent = `Genstart og opdatér til ${version}`
+  $('update').hidden = false
+}
+$('version').textContent = `Version ${env.version}`
+$('update').onclick = () => {
+  $('update').disabled = true
+  window.desktop.installUpdate()
+}
+showUpdate(env.newVersion)
+window.desktop.onUpdate(showUpdate)
+
 // ---------- Call ----------
 
 const enterCall = async () => {

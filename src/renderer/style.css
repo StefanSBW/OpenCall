@@ -35,6 +35,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); margi
 #join-form h1 { font-size: 32px; font-weight: 650; letter-spacing: -.02em; margin-bottom: 16px; }
 #join-form label:not(:first-of-type) { margin-top: 10px; }
 #join-form .primary { margin-top: 16px; padding: 12px; }
+#version { text-align: center; margin-top: 8px; }
 .row { display: flex; gap: 8px; }
 .row button { flex: none; }
 

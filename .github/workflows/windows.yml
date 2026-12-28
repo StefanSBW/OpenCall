@@ -21,11 +21,14 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run dist
-      - name: Gem installationsfilen
+      - name: Gem filerne til udgivelsen
         uses: actions/upload-artifact@v5
         with:
           name: OpenCall-Windows
-          path: release/OpenCall-Setup-*.exe
+          path: |
+            release/OpenCall-Setup-*.exe
+            release/OpenCall-Setup-*.exe.blockmap
+            release/latest.yml
           if-no-files-found: error
       - name: Tre deltagere i et opkald
         run: npm run test:e2e
@@ -45,6 +48,15 @@ jobs:
           $setup = Get-Item release/OpenCall-Setup-*.exe
           Start-Process $setup -ArgumentList '/S' -Wait
           node test/installed.mjs "$env:LOCALAPPDATA/Programs/opencall/OpenCall.exe"
+      - name: Opdatér det installerede program til en nyere version
+        if: always()
+        shell: pwsh
+        timeout-minutes: 8
+        run: |
+          Move-Item release released
+          npm version 99.0.0 --no-git-tag-version
+          npm run dist
+          node test/update.mjs "$env:LOCALAPPDATA/Programs/opencall/OpenCall.exe" release 99.0.0
       - uses: actions/upload-artifact@v5
         if: always()
         with:

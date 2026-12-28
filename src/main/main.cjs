@@ -2,6 +2,7 @@ const {app, BrowserWindow, Menu, desktopCapturer, ipcMain, nativeTheme, net, pow
 const path = require('node:path')
 const os = require('node:os')
 const {pathToFileURL} = require('node:url')
+const {startUpdates} = require('./updates.cjs')
 
 const ORIGIN = 'app://opencall'
 const DIST = path.join(__dirname, '..', '..', 'dist')
@@ -26,6 +27,8 @@ let win = null
 let sources = []
 let pendingShare = null
 let blocker = null
+let updates = null
+let newVersion = null
 
 const fromApp = event => event.senderFrame?.url.startsWith(`${ORIGIN}/`)
 
@@ -73,7 +76,11 @@ const createWindow = () => {
   win.loadURL(`${ORIGIN}/`)
 }
 
-ipcMain.handle('env', event => (fromApp(event) ? {devRelays, ownAudioExcluded} : null))
+ipcMain.handle('env', event => (fromApp(event) ? {devRelays, ownAudioExcluded, version: app.getVersion(), newVersion} : null))
+
+ipcMain.handle('update:install', event => {
+  if (fromApp(event)) updates?.install()
+})
 
 ipcMain.handle('screen:list', async event => {
   if (!fromApp(event)) return []
@@ -131,6 +138,10 @@ else {
     })
 
     createWindow()
+    updates = startUpdates(version => {
+      newVersion = version
+      win?.webContents.send('update:ready', version)
+    })
   })
 
   app.on('window-all-closed', () => app.quit())

@@ -16,6 +16,10 @@ export const START_BITRATE_KBPS = 4000
 
 export const CAMERA = {width: 1920, height: 1080, fps: 30, bitrate: 8_000_000, hint: 'motion'}
 
+// Shared screens and their sound are held back this long by the viewer, to even out small gaps on the way.
+// People talking are not delayed.
+export const SCREEN_BUFFER_MS = 400
+
 export const SCREEN_MODES = {
   sharp: {fps: 30, bitrate: 15_000_000, hint: 'detail'},
   smooth: {fps: 60, bitrate: 25_000_000, hint: 'motion'}
