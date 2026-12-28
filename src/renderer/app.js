@@ -198,8 +198,16 @@ const stopScreen = async () => {
 
 const startScreen = async ({id, mode, audio}) => {
   try {
-    if (!(await window.desktop.chooseScreen({id, audio}))) throw new Error('source is gone')
-    const {video, sound} = await openScreen({mode, audio})
+    const capture = async sound => {
+      if (!(await window.desktop.chooseScreen({id, audio: sound}))) throw new Error('source is gone')
+      return openScreen({mode, audio: sound})
+    }
+    // A PC whose sound can't be captured should still be able to share the picture.
+    const {video, sound} = await capture(audio).catch(err => {
+      if (!audio) throw err
+      console.warn('sharing without sound', err)
+      return capture(false)
+    })
     if (!session) return [video, sound].forEach(t => t?.stop())
     local.screen = video
     local.screenAudio = sound

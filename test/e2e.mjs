@@ -139,7 +139,8 @@ try {
   await until('Carl can come back', async () => (await count(anna.page, '.peer.person')) === 2)
   await until('Carl is heard again', () => anna.page.locator('.peer.person.speaking', {hasText: 'Carl'}).isVisible())
 
-  await bo.app.process().kill('SIGKILL')
+  // On Windows, app.process() can be a wrapper, so ask the program itself which process it is.
+  process.kill(await bo.app.evaluate(() => process.pid), 'SIGKILL')
   await until('Bo disappears after a crash', async () => (await count(anna.page, '.peer.person')) === 1, 40000)
 
   relay.close()
