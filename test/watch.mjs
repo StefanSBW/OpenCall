@@ -1,7 +1,6 @@
 // Two friends watch together: a film they both have, a YouTube video, and streaming services in their own browsers.
 // The services are pretend pages, built the way the real ones are. The browser extension is the real one.
 import assert from 'node:assert/strict'
-import {execFileSync} from 'node:child_process'
 import {cp, readFile, writeFile} from 'node:fs/promises'
 import {join} from 'node:path'
 import {fileURLToPath} from 'node:url'
@@ -9,8 +8,7 @@ import {chromium} from 'playwright-core'
 import {pause, shot, tempFolder, until, withApps} from './apps.mjs'
 import {addEachOther} from './helpers.mjs'
 
-const film = join(await tempFolder(), 'Vores film.webm')
-execFileSync('ffmpeg', ['-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=640x360:rate=24:duration=90', '-f', 'lavfi', '-i', 'sine=frequency=300:duration=90', '-c:v', 'libvpx', '-deadline', 'realtime', '-cpu-used', '8', '-g', '24', '-b:v', '600k', '-c:a', 'libopus', film])
+const film = fileURLToPath(new URL('film.webm', import.meta.url)) // 90 seconds that count up
 const filmBytes = await readFile(film)
 
 /** What YouTube's script does, as far as OpenCall uses it. */
@@ -43,7 +41,7 @@ const PAGES = {
     v.play()</script>`,
   // Disney+ hides its player inside its own elements, and the picture has a time of its own that says nothing.
   'www.disneyplus.com': `<title>Disney+</title><disney-web-player></disney-web-player><script>
-    const el = document.querySelector('disney-web-player'), v = Object.assign(document.createElement('video'), {muted: true, src: '/film'})
+    const el = document.querySelector('disney-web-player'), v = Object.assign(document.createElement('video'), {muted: true, src: '/film', width: 640, height: 360})
     el.attachShadow({mode: 'open'}).append(v)
     window.v = v
     el.mediaPlayer = {timeline: {info: {get playheadPositionMs() { return v.currentTime * 1000 + 5000 }, playableRangeEndMs: 95000}}, seek: ms => (v.currentTime = (ms - 5000) / 1000), play: () => v.play(), pause: () => v.pause()}
@@ -106,7 +104,7 @@ try {
     assert.ok(await anna.page.isVisible('#watch-error'))
     await shot(anna, 'w1-choose')
     await anna.page.setInputFiles('#film-file', film)
-    await until('Bo is asked for the same file', () => bo.page.locator('.watch-ask', {hasText: 'Vores film.webm'}).isVisible())
+    await until('Bo is asked for the same file', () => bo.page.locator('.watch-ask', {hasText: 'film.webm'}).isVisible())
     await shot(bo, 'w2-ask')
     await bo.page.setInputFiles('#film-file', film)
     const video = p => p.page.$eval('#film video', v => ({pos: v.currentTime, playing: !v.paused, width: v.videoWidth}))

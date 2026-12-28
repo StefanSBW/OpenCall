@@ -1,5 +1,5 @@
 // Runs two copies of the installed program that become contacts, write and call through the real public relays.
-import {mkdtemp} from 'node:fs/promises'
+import {access, mkdtemp} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {_electron} from 'playwright-core'
@@ -61,6 +61,11 @@ try {
   await bo.page.click('#answer')
   await timed('Connected', () => Promise.all([anna, bo].map(p => p.page.waitForSelector('.peer.person', {timeout: 90000}))))
   console.log('Own sound can be left out:', await anna.page.evaluate(async () => (await window.desktop.env()).ownAudioExcluded))
+  const env = await anna.page.evaluate(() => window.desktop.env())
+  if (!env.hotkeys) throw new Error('shortcuts are missing')
+  const extension = await anna.page.evaluate(() => window.desktop.watch.folder())
+  await access(join(extension, 'manifest.json'))
+  console.log('Shortcuts and the browser extension are installed')
   console.log('PASS')
 } catch (err) {
   console.error(err)

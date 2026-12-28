@@ -12,7 +12,7 @@ permissions:
 jobs:
   build:
     runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -36,6 +36,53 @@ jobs:
         timeout-minutes: 8
         env:
           SHOTS: shots
+      - name: En gruppe med fem deltagere
+        if: always()
+        run: node test/groups.mjs
+        timeout-minutes: 6
+        env:
+          SHOTS: shots
+      - name: Lyd og genveje
+        if: always()
+        run: node test/voice.mjs
+        timeout-minutes: 5
+        env:
+          SHOTS: shots
+      - name: Browser til at prøve udvidelsen i
+        if: always()
+        run: npx playwright-core install chromium
+        timeout-minutes: 5
+      - name: Se sammen
+        if: always()
+        run: node test/watch.mjs
+        timeout-minutes: 6
+        env:
+          SHOTS: shots
+      - name: Et rigtigt klip fra YouTube
+        # YouTube afviser nogle gange computere i datacentre, så det må gerne slå fejl her.
+        if: always()
+        continue-on-error: true
+        run: node test/youtube.mjs
+        timeout-minutes: 3
+        env:
+          SHOTS: shots
+      - name: Hent en ældre version
+        if: always()
+        shell: pwsh
+        timeout-minutes: 6
+        run: |
+          git fetch --depth 1 origin tag v0.5.0
+          git worktree add ../old v0.5.0
+          cd ../old
+          npm ci
+          npm run build
+      - name: Fra en ældre version til denne
+        if: always()
+        run: node test/upgrade.mjs
+        timeout-minutes: 5
+        env:
+          SHOTS: shots
+          OLD: ${{ github.workspace }}/../old
       - name: Billeder, delte filer og sikkerhedskopi
         if: always()
         run: npm run test:files

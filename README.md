@@ -1,6 +1,6 @@
 # OpenCall
 
-Minimalistisk program til video, lyd og skærmdeling direkte mellem 2-4 personer på Windows.
+Minimalistisk program til opkald, skærmdeling, chat og film sammen med vennerne på Windows. Op til fem i et opkald, uden konto og uden egen server.
 
 ## Hent programmet
 
@@ -14,12 +14,29 @@ Fra version 0.2.0 henter programmet selv nye versioner. De installeres, når pro
 2. Tryk "Tilføj kontakt". Send din kontaktkode til en ven, eller indsæt den kode, du har fået. Den anden skal sige ja.
 3. Skriv eller ring fra kontakten. "Nyt opkald" ringer til flere på én gang, og under et opkald kan flere ringes op.
 
+4. Tryk på plusset ved "Grupper" for at lave en fast gruppe. Den har sin egen chat og sit eget opkald, som medlemmerne kan hoppe ind og ud af. Alle i en gruppe skal have version 0.6.0 eller nyere.
+
 Når vinduet lukkes, kører OpenCall videre ved uret, så andre kan ringe. Det kan slås fra under indstillinger. En rumkode kan stadig bruges til at mødes med nogen, der ikke er kontakter.
+
+## Se sammen
+
+Tryk på skærmen med afspil i et opkald. Alle afspiller selv, og OpenCall sørger for, at de er samme sted. Alle kan pause, spole og stoppe.
+
+- **YouTube:** Indsæt et link. Videoen vises i OpenCall.
+- **En film på computeren:** Alle skal have deres egen kopi af filen. MP4 og WebM virker bedst.
+- **Netflix, Disney+, HBO Max, Prime Video, Viaplay, TV 2 Play, DRTV og SkyShowtime:** De spiller i din egen browser, og alle skal have deres eget abonnement. Browseren skal have OpenCalls udvidelse:
+
+  1. Skriv `edge://extensions` eller `chrome://extensions` i adressefeltet, og slå Udviklertilstand til.
+  2. Vælg "Indlæs upakket", og vælg mappen `%APPDATA%\OpenCall\browser-udvidelse`. Under "Se sammen" i OpenCall kan placeringen kopieres.
+  3. Åbn filmen i browseren, og tryk på afspil. Vælg den derefter under "Se sammen". De andre får et link til den samme film.
+
+Udvidelsen læser kun, hvilken film der er åben, og hvor langt den er, og kan kun trykke på afspil, pause og spole. Den taler kun med OpenCall på samme computer. Tjenesternes kopibeskyttelse røres ikke. Tjenesterne kan ændre deres sider, så udvidelsen skal rettes.
 
 ## Sådan hænger det sammen
 
 - **Profilen** er en hemmelig nøgle i `%APPDATA%/OpenCall/profile.json`. Windows krypterer den til den bruger, der er logget ind, så en kopi af filen ikke kan bruges på en anden computer. Kontaktkoden er den tilhørende offentlige nøgle. Går computeren tabt, skal man bruge sin sikkerhedskopi eller oprette en ny profil.
 - **Beskeder, online-status og opkaldsanmodninger** går krypteret gennem flere gratis Nostr-servere på én gang, ikke direkte. Kun modtageren kan læse dem. Serverne kan se IP-adresser, og hvilken nøgle der modtager noget, men ikke indholdet eller hvem der sendte det.
+- **Grupper** har ingen ejer og ligger ikke på en server. Hver besked sendes til hvert medlem for sig sammen med gruppens navn og medlemmer, og alle medlemmer kan tilføje og fjerne andre. Der kan være 10 i en gruppe.
 - **Er modtageren offline,** bliver serverne bedt om at gemme beskeden i 30 dage. Det er de ikke forpligtet til, så afsenderens program sender den igen, indtil modtagerens program har bekræftet den.
 - **Samtalerne** ligger krypteret (AES-256) i programmets mappe på hver computer, med en nøgle lavet ud fra profilens hemmelige nøgle. Tidspunkter og kontaktkoder ligger ukrypteret. Det beskytter en stjålet disk eller en kopi af mappen, men ikke mod en, der sidder ved computeren med din Windows-bruger åben.
 - **Sikkerhedskopien** (`.ocbackup`) rummer profil, kontakter og samtaler og kan kun åbnes med gendannelsesnøglen. Den opdateres én gang i døgnet, når OpenCall kører. Brug kun profilen på én computer ad gangen.
@@ -27,7 +44,9 @@ Når vinduet lukkes, kører OpenCall videre ved uret, så andre kan ringe. Det k
 - **Delte filer** bliver liggende på afsenderens computer. De udvalgte kontakter henter dem direkte derfra, og en afbrudt overførsel fortsætter, hvor den slap. Er filen ændret siden, skal den deles igen. Når alle har hentet filen, stopper delingen af sig selv, og originalen bliver liggende. Under et opkald begrænses hastigheden, så lyd og billede går først.
 
 - **At finde hinanden i et opkald:** Et opkald er et rum med en hemmelig kode, som følger med anmodningen. Alle med koden mødes gennem gratis, offentlige Nostr-servere (biblioteket Trystero). Beskederne er krypteret med rumkoden, så serverne ikke kan læse navne, adresser eller koden.
-- **Opkaldet:** Lyd og video går krypteret direkte mellem deltagerne med WebRTC. Alle sender til alle, så upload stiger med antallet af deltagere.
+- **Opkaldet:** Lyd og video går krypteret direkte mellem deltagerne med WebRTC. Alle sender til alle, så upload stiger med antallet af deltagere. Derfor kan der højst være fem. OpenCall sender kun det, de andre kigger på, og i den størrelse de ser det. Under indstillinger kan man sætte en grænse for sin upload.
+- **Støjfjernelse** sker på computeren med RNNoise. Lyden går urørt igennem, når den og de andre lydindstillinger er slået fra.
+- **Genveje** som tryk for at tale virker også, når et andet program er forrest. Windows bliver kun bedt om at fortælle om taster, mens et opkald er i gang, og kun de valgte genveje bruges til noget.
 - **Begrænsning:** Nogle netværk blokerer direkte forbindelser. Så skal der en TURN-server til, som tilføjes i `src/renderer/config.js`.
 - **Privatliv:** Deltagerne i et rum kan se hinandens IP-adresser. Det følger af at forbinde direkte.
 
@@ -60,10 +79,15 @@ Kræver Node.js 22 eller nyere.
     npm start              # start programmet
     npm test               # små, hurtige tests
     npm run test:e2e       # tre rigtige programmer, der skriver og ringer (Linux: brug xvfb-run)
+    npm run test:groups    # fem programmer i en gruppe
+    npm run test:voice     # støjfjernelse, lydport og genveje (Linux: kræver xdotool)
+    npm run test:watch     # se sammen, med udvidelsen i en browser mod efterlignede tjenester
     npm run test:files     # billeder, delte filer, kryptering og sikkerhedskopi
     npm run test:settings  # indstillinger, opdateringer og nyheder
     npm run test:screen    # deler en rigtig skærm
     npm run test:quality   # måler opløsning, bitrate og stereolyd (kræver Chrome)
+    node test/youtube.mjs  # et rigtigt klip fra YouTube (kræver internet)
+    node test/upgrade.mjs  # fra en ældre version til denne, se filen
     npm run dist           # bygger installationsfilen i release/
 
 ## Filer
@@ -71,9 +95,10 @@ Kræver Node.js 22 eller nyere.
 - `src/main/` er Electron-delen: vindue, tilladelser og valg af skærm.
 - `src/renderer/session.js` er opkaldet: hvem er med, og hvad er deres status.
 - `src/renderer/link.js` er den direkte forbindelse til én person.
-- `src/renderer/people.js` er kontakter og chat, og `ringer.js` er opkaldsanmodninger. Begge testes uden net i `test/people.test.mjs`.
+- `src/renderer/people.js` er kontakter, grupper og chat, og `ringer.js` er opkaldsanmodninger. Begge testes uden net i `test/people.test.mjs`.
+- `src/renderer/groups.js`, `group-calls.js` og `changes.js` er grupper, deres opkald, og ændringer af beskeder.
+- `src/renderer/voice.js`, `voice-worklet.js` og `gate.js` er vores egen mikrofon, og `upload.js` fordeler det, vi sender.
+- `src/renderer/watch.js` holder afspilningen ens, `players.js` er de tre slags afspillere, og `sites.js` er listen over tjenester. `src/main/bridge.cjs` er forbindelsen til browseren, og `extension/` er udvidelsen.
 - `src/renderer/files.js` og `transfer.js` er billeder og delte filer. `vault.js` og `db.js` er krypteringen på computeren og sikkerhedskopien.
 - `src/renderer/mailbox.js` og `envelope.js` er forbindelsen til serverne og krypteringen.
 - `src/renderer/app.js` binder det hele sammen. `call.js`, `talk.js`, `tile.js` og `settings.js` er brugerfladen.
-
-Synkroniseret afspilning kan bygges på `session.send(type, data)` og hændelsen `message`, som allerede går direkte mellem deltagerne.
