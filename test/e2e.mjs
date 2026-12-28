@@ -178,7 +178,7 @@ try {
   await shot(anna.page, '3-cameras')
 
   await bo.page.keyboard.press('m')
-  await until('Anna sees that Bo is muted', () => anna.page.locator('.peer.person', {hasText: 'Bo'}).locator('.label i').isVisible())
+  await until('Anna sees that Bo is muted', () => anna.page.locator('.peer.person', {hasText: 'Bo'}).locator('.label .mic-off').isVisible())
   await until('muted Bo is silent', async () => {
     const bosTile = anna.page.locator('.peer.person.speaking', {hasText: 'Bo'})
     for (let i = 0; i < 15; i++) {

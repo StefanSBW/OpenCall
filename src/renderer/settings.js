@@ -1,9 +1,10 @@
 import {callEvents, currentCall, deviceChanged, deviceError} from './call.js'
 import {sizeText} from './files-view.js'
-import {listDevices, openCamera, openMeter, openMic} from './media.js'
+import {listDevices, openCamera} from './media.js'
 import {NEWS, newsSince} from './news.js'
 import {testTone} from './sound.js'
 import {$, make, prefs, savePrefs} from './ui.js'
+import {openVoice} from './voice.js'
 
 const dialog = $('settings')
 const tabs = [...dialog.querySelectorAll('[role=tab]')]
@@ -43,15 +44,18 @@ const testButton = (id, what, open) => {
     }
   }
 }
+let trying = null // the microphone that is being tried
 testButton('test-mic', 'mikrofon', async () => {
-  const track = await openMic(prefs)
-  const meter = openMeter(track)
+  const voice = (trying = await openVoice(prefs))
   $('mic-level').hidden = false
-  const timer = setInterval(() => ($('mic-level').value = Math.min(1, meter.level() * 6)), 60)
+  const timer = setInterval(() => {
+    $('mic-level').value = Math.min(1, voice.level() * 6)
+    $('mic-level').classList.toggle('shut', !voice.open())
+  }, 60)
   return () => {
     clearInterval(timer)
-    meter.close()
-    track.stop()
+    voice.stop()
+    if (trying === voice) trying = null
     $('mic-level').hidden = true
   }
 })
@@ -71,6 +75,7 @@ $('test-speaker').onclick = () => testTone(100)
 
 const showTab = name => {
   stopTest()
+  window.desktop.hotkeys.cancel()
   $('test-error').hidden = true
   for (const tab of tabs) {
     const on = tab.dataset.tab === name
@@ -110,11 +115,79 @@ for (const kind of ['mic', 'cam', 'speaker']) {
     deviceChanged[kind]()
   }
 }
-$('set-noise').onchange = e => {
-  stopTest()
-  savePrefs({noise: e.target.checked})
-  deviceChanged.mic()
+/** Something about our own voice was changed. A test that is running shows the difference at once, if it can. */
+const voiceChanged = change => {
+  savePrefs(change)
+  if (trying && !trying.adjust(prefs)) {
+    stopTest()
+    $('test-mic').click()
+  }
+  deviceChanged.voice()
 }
+const drawVoice = () => {
+  $('gain-value').textContent = `${prefs.gain} %`
+  $('gate-value').textContent = prefs.gate ? `${prefs.gate - 80} dB` : 'Fra'
+}
+$('set-noise').onchange = e => voiceChanged({noise: e.target.value})
+for (const name of ['gain', 'gate']) {
+  $(`set-${name}`).oninput = e => {
+    // Going to or from the neutral setting restarts the microphone, so that waits until the user lets go.
+    savePrefs({[name]: Number(e.target.value)})
+    drawVoice()
+    trying?.adjust(prefs)
+  }
+  $(`set-${name}`).onchange = () => voiceChanged({})
+}
+$('set-upload').onchange = e => {
+  savePrefs({upload: Number(e.target.value)})
+  deviceChanged.upload()
+}
+$('set-sounds').onchange = e => savePrefs({sounds: e.target.checked})
+$('set-zoom').onchange = e => {
+  savePrefs({zoom: Number(e.target.value)})
+  window.desktop.zoom(prefs.zoom)
+}
+window.desktop.zoom(prefs.zoom)
+
+// ---------- Shortcuts ----------
+
+const drawKeys = () => {
+  for (const button of dialog.querySelectorAll('[data-shortcut]')) {
+    const chosen = prefs.keys[button.dataset.shortcut]
+    button.classList.remove('waiting')
+    button.textContent = chosen?.label ?? 'Vælg…'
+    button.title = chosen ? 'Skift, eller tryk Esc for at fjerne' : ''
+  }
+  $('set-talk').value = prefs.talk
+  $('talk-hint').hidden = prefs.talk !== 'push' || Boolean(prefs.keys.talk)
+}
+window.desktop.hotkeys.set(prefs.keys)
+$('set-talk').onchange = e => {
+  voiceChanged({talk: e.target.value})
+  drawKeys()
+}
+for (const button of dialog.querySelectorAll('[data-shortcut]')) {
+  button.onclick = async () => {
+    if (button.classList.contains('waiting')) return window.desktop.hotkeys.cancel()
+    const wanted = window.desktop.hotkeys.capture()
+    drawKeys() // another one may have been waiting
+    button.classList.add('waiting')
+    button.textContent = 'Tryk på en tast…'
+    const shortcut = await wanted
+    if (!button.classList.contains('waiting')) return // something else took over
+    if (shortcut === undefined) return drawKeys() // called off
+    savePrefs({keys: {...prefs.keys, [button.dataset.shortcut]: shortcut}})
+    window.desktop.hotkeys.set(prefs.keys)
+    deviceChanged.voice()
+    drawKeys()
+  }
+  // The key that is being chosen must not also press the button, or close the window.
+  button.onkeydown = button.onkeyup = e => button.classList.contains('waiting') && e.preventDefault()
+}
+dialog.addEventListener('cancel', e => dialog.querySelector('[data-shortcut].waiting') && e.preventDefault())
+
+// ---------- More values ----------
+
 $('set-mode').onchange = e => savePrefs({mode: e.target.value})
 $('set-notices').onchange = e => {
   savePrefs({notices: e.target.checked})
@@ -129,13 +202,23 @@ $('set-stay').onchange = e => window.desktop.setBackground({stay: e.target.check
 $('set-start').onchange = e => window.desktop.setBackground({start: e.target.checked})
 $('choose-folder').onclick = async () => ($('folder').value = await window.desktop.shares.chooseFolder())
 
-/** Opens settings on one of the tabs: 'general', 'media', 'notices', 'files' or 'updates'. */
+/** Opens settings on one of the tabs: 'general', 'media', 'keys', 'notices', 'files' or 'updates'. */
 export const openSettings = async (files, tab) => {
-  const [{background, update}, folder, used] = await Promise.all([window.desktop.env(), window.desktop.shares.folder(), files.used(), drawDevices()])
+  const [{background, update, hotkeys}, folder, used] = await Promise.all([window.desktop.env(), window.desktop.shares.folder(), files.used(), drawDevices()])
   $('background').hidden = !background.supported
   $('set-stay').checked = background.stay
   $('set-start').checked = background.start
-  $('set-noise').checked = prefs.noise
+  $('set-noise').value = prefs.noise
+  $('set-gain').value = String(prefs.gain)
+  $('set-gate').value = String(prefs.gate)
+  drawVoice()
+  $('set-upload').value = String(prefs.upload)
+  $('set-sounds').checked = prefs.sounds
+  $('set-busy').checked = prefs.busy
+  $('set-zoom').value = String(prefs.zoom)
+  $('keys-missing').hidden = hotkeys
+  for (const button of dialog.querySelectorAll('[data-shortcut]')) button.disabled = !hotkeys
+  drawKeys()
   $('set-mode').value = prefs.mode
   $('set-notices').checked = prefs.notices
   $('set-preview').checked = prefs.preview
@@ -148,7 +231,10 @@ export const openSettings = async (files, tab) => {
   showTab(tab)
   if (!dialog.open) dialog.showModal()
 }
-dialog.addEventListener('close', () => stopTest())
+dialog.addEventListener('close', () => {
+  stopTest()
+  window.desktop.hotkeys.cancel()
+})
 window.desktop.onHidden(() => dialog.close()) // never keep a camera or microphone on behind a closed window
 
 // ---------- Updates ----------

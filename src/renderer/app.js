@@ -1,9 +1,12 @@
 import {MAILBOX_RELAYS} from './config.js'
-import {callEvents, currentCall, endCall, enterCall, hasGuest, inThisCall, setGuest} from './call.js'
+import {callEvents, callSize, callState, currentCall, endCall, enterCall, hasGuest, inThisCall, othersHere, setGuest, watchTogether} from './call.js'
 import {openDb} from './db.js'
 import {contactCode, parseContactCode} from './envelope.js'
 import {Files} from './files.js'
 import {FilesView, sizeText} from './files-view.js'
+import {plainText} from './format.js'
+import {GroupCalls} from './group-calls.js'
+import {isGroup, MAX_MEMBERS, membersOf} from './groups.js'
 import {icons} from './icons.js'
 import {Mailbox} from './mailbox.js'
 import {cleanName, cleanPicture, People} from './people.js'
@@ -11,13 +14,14 @@ import {Ringer} from './ringer.js'
 import {newRoomCode, parseRoomCode} from './room-code.js'
 import {newsAfterUpdate, openSettings, skipNews} from './settings.js'
 import {ringTone} from './sound.js'
-import {nameOf, TalkView} from './talk.js'
+import {listTime, nameOf, TalkView} from './talk.js'
 import {$, choosePicture, copyFrom, make, notify, prefs, savePrefs, setAvatar} from './ui.js'
 import {generateSecretKey, getPublicKey} from 'nostr-tools/pure'
 import {newRecoveryKey, openBackup, parseRecoveryKey, sealBackup} from './vault.js'
 import {bytesToHex, hexToBytes} from 'nostr-tools/utils'
 
 const WEEK = 7 * 86_400_000
+const MAX_CALL = 5 // everyone sends their picture to everyone else, so more would be too much for an ordinary connection
 const env = await window.desktop.env()
 
 // ---------- Profile ----------
@@ -163,6 +167,10 @@ $('profile-form').onsubmit = async e => {
 const db = await openDb(profile.key, secretBytes)
 const people = new People({db, profile})
 await people.load()
+people.setBusy(prefs.busy)
+const calls = new GroupCalls({people})
+/** {key, name, picture} for someone, with something to show even if we don't know their name. */
+const personOf = key => ({...people.person(key), key, name: nameOf({...people.person(key), key})})
 const files = new Files({people, db, inCall: () => Boolean(currentCall()), days: () => Number(prefs.days)})
 await files.load()
 
@@ -194,8 +202,8 @@ const sayHello = first => {
 const begun = Date.now()
 const showConnection = () => {
   const {open} = mailbox
-  $('connection').textContent = open ? 'Online' : Date.now() - begun < 10_000 ? 'Forbinder…' : 'Ingen forbindelse'
-  $('connection').classList.toggle('on', open > 0)
+  $('connection').textContent = open ? (prefs.busy ? 'Forstyr ikke' : 'Online') : Date.now() - begun < 10_000 ? 'Forbinder…' : 'Ingen forbindelse'
+  $('connection').classList.toggle('on', open > 0 && !prefs.busy)
   $('connection').title = `Forbundet til ${open} af ${mailbox.total} servere`
 }
 people.start(mailbox)
@@ -208,7 +216,10 @@ setInterval(() => {
   showConnection()
   if (mailbox.open) localStorage.setItem(lastOnline, String(Date.now()))
 }, 5000)
-setInterval(() => ringer.tick(), 1000)
+setInterval(() => {
+  ringer.tick()
+  calls.tick()
+}, 1000)
 window.desktop.onAwake(() => mailbox.reconnect())
 addEventListener('online', () => mailbox.reconnect())
 addEventListener('pagehide', () => {
@@ -218,8 +229,8 @@ addEventListener('pagehide', () => {
 
 // ---------- Notifications ----------
 
-/** Shows a notification from Windows. Calls always get through. */
-const tell = notice => (notice.call || prefs.notices) && window.desktop.notify(notice)
+/** Shows a notification from Windows. Calls get through unless the user doesn't want to be disturbed at all. */
+const tell = notice => !prefs.busy && (notice.call || prefs.notices) && window.desktop.notify(notice)
 
 // ---------- Files ----------
 
@@ -234,7 +245,10 @@ const pickReceivers = async picked => {
   if (keys.length) shareWith(picked, keys)
 }
 
-const talk = new TalkView({people, files, share: shareWith})
+const talk = new TalkView({
+  people, files, calls,
+  actions: {share: shareWith, joinGroup: key => joinGroup(key), menu: key => talkMenu(key), watch: () => (currentCall() ? watchTogether : null)}
+})
 const showFiles = () => {
   talk.show(null)
   $('home-inner').classList.add('filing')
@@ -244,7 +258,7 @@ const filesView = new FilesView({files, people, pick: pickReceivers, back: () =>
 $('open-files').onclick = showFiles
 addEventListener('focus', () => filesView.render())
 files.addEventListener('offered', ({detail: {file}}) =>
-  tell({title: `${nameOf(people.contacts.get(file.contact))} deler en fil`, body: `${file.name} · ${sizeText(file.size)}`, talk: 'files'}))
+  tell({title: `${personOf(file.contact).name} deler en fil`, body: `${file.name} · ${sizeText(file.size)}`, talk: 'files'}))
 files.addEventListener('failed', ({detail: {file, full}}) =>
   notify(full ? `Der er ikke plads til ${file.name} på computeren.` : `${file.name} kunne ikke gemmes på computeren.`))
 setInterval(() => files.sweep(), 3_600_000)
@@ -270,20 +284,24 @@ const drawUnread = () => {
 }
 people.addEventListener('change', drawUnread)
 people.addEventListener('message', ({detail: {contact, message, isNew}}) => {
-  if (!isNew || message.mine) return
-  const body = message.kind === 'text' ? (prefs.preview ? message.text : 'Ny besked') : message.kind === 'picture' ? 'Sendte et billede' : 'Ubesvaret opkald'
-  tell({title: nameOf(people.contacts.get(contact)), body, talk: contact})
+  if (!isNew || message.mine || ['note', 'deleted'].includes(message.kind)) return
+  const chat = people.talk(contact)
+  if (chat.muted) return
+  const body = message.kind === 'text' ? (prefs.preview ? plainText(message.text) : 'Ny besked') : message.kind === 'picture' ? 'Sendte et billede' : 'Ubesvaret opkald'
+  tell({title: message.from ? `${personOf(message.from).name} i ${nameOf(chat)}` : nameOf(chat), body, talk: contact})
 })
+people.addEventListener('grouped', ({detail: {group, by}}) =>
+  tell({title: nameOf(group), body: `${personOf(by).name} har tilføjet dig til gruppen`, talk: group.key}))
 people.addEventListener('request', ({detail: {contact}}) =>
   tell({title: contact.name, body: 'Vil være din kontakt', talk: contact.key}))
-window.desktop.onOpenTalk(key => {
-  if (key === 'files') {
-    if (currentCall()) document.body.classList.add('panel')
-    return showFiles()
-  }
-  if (!people.accepted(key)) return
+/** Shows a chat, or the files, also when a call covers them. */
+const reveal = show => {
   if (currentCall()) document.body.classList.add('panel')
-  talk.show(key)
+  return show()
+}
+window.desktop.onOpenTalk(key => {
+  if (key === 'files') return reveal(showFiles)
+  if (people.canOpen(key)) reveal(() => talk.show(key))
 })
 
 $('add-contact').onclick = () => {
@@ -307,18 +325,194 @@ $('add-form').onsubmit = async e => {
   $('adder').close()
 }
 
+/** What can be done with a chat, from the button at its top. */
+const talkMenu = key => {
+  const chat = people.talk(key)
+  const group = isGroup(key)
+  return [
+    [icons.search, 'Søg i samtalen', () => openFinder(key)],
+    group && people.inGroup(key) && [icons.people, 'Medlemmer og navn', () => openMembers(key)],
+    [icons.bellOff, chat.muted ? 'Slå notifikationer til' : 'Slå notifikationer fra', () => people.mute(key, !chat.muted)],
+    [group ? icons.leave : icons.remove, !group ? 'Fjern kontakt' : people.inGroup(key) ? 'Forlad gruppen' : 'Slet samtalen', () => openRemover(key), true]
+  ]
+}
+
 let removing = null
-$('talk-more').onclick = () => {
-  removing = talk.open
-  $('remover').querySelector('h2').textContent = `Fjern ${nameOf(people.contacts.get(removing))}?`
+const openRemover = key => {
+  removing = key
+  const name = nameOf(people.talk(key))
+  const member = people.inGroup(key)
+  $('remover').querySelector('h2').textContent = !isGroup(key) ? `Fjern ${name}?` : member ? `Forlad ${name}?` : `Slet samtalen i ${name}?`
+  $('remover').querySelector('p').textContent = isGroup(key) ? 'Samtalen slettes på denne computer. De andre beholder deres.' : 'Jeres samtale slettes også på denne computer.'
+  $('remove').textContent = !isGroup(key) ? 'Fjern kontakt' : member ? 'Forlad gruppen' : 'Slet samtalen'
   $('remover').showModal()
 }
 $('remove').onclick = async () => {
   $('remover').close()
+  if (isGroup(removing)) {
+    if (calls.isMine(removing)) await endCall()
+    return people.leaveGroup(removing)
+  }
   ringer.cancel([removing])
   setGuest({key: removing}, null)
   await people.remove(removing)
 }
+
+// ---------- Groups ----------
+
+const OLD = 'Skal opdatere OpenCall først'
+/** A list of contacts with a box to tick for each. No more than `room` can be chosen. */
+const pickList = (list, {free, room = Infinity, note = () => '', onChange}) => {
+  list.replaceChildren(...free.map(contact => {
+    const label = make('label', 'contact')
+    const reason = note(contact.key)
+    const box = Object.assign(make('input'), {type: 'checkbox', value: contact.key, disabled: Boolean(reason)})
+    const avatar = make('span', 'avatar')
+    setAvatar(avatar, {...contact, name: nameOf(contact)})
+    const lines = make('span', 'lines')
+    lines.append(make('b', '', nameOf(contact)), make('small', '', reason || (people.busy(contact.key) ? 'Vil ikke forstyrres' : people.online(contact.key) ? 'Online' : 'Offline')))
+    label.append(avatar, lines, box)
+    return label
+  }))
+  const chosen = () => [...list.querySelectorAll('input:checked')].map(b => b.value)
+  list.onchange = () => {
+    const full = chosen().length >= room
+    for (const box of list.querySelectorAll('input:not(:checked)')) box.disabled = full || Boolean(note(box.value))
+    onChange(chosen())
+  }
+  return chosen
+}
+const friends = (leaveOut = () => false) =>
+  [...people.contacts.values()]
+    .filter(c => c.state === 'accepted' && !leaveOut(c.key))
+    .sort((a, b) => people.online(b.key) - people.online(a.key) || nameOf(a).localeCompare(nameOf(b), 'da'))
+const tooOld = key => (people.modern(key) ? '' : OLD)
+
+$('new-group').onclick = () => {
+  $('group-name').value = ''
+  let chosen = []
+  const check = () => ($('create-group').disabled = !chosen.length || !$('group-name').value.trim())
+  pickList($('group-people'), {free: friends(), room: MAX_MEMBERS - 1, note: tooOld, onChange: keys => {
+    chosen = keys
+    check()
+  }})
+  $('group-name').oninput = check
+  check()
+  $('group-form').onsubmit = async e => {
+    e.preventDefault()
+    if ($('create-group').disabled) return
+    $('grouper').close()
+    talk.show(await people.createGroup($('group-name').value, chosen))
+  }
+  $('grouper').showModal()
+}
+
+let membersFor = null
+const openMembers = key => {
+  membersFor = key
+  $('group-rename').value = nameOf(people.groups.get(key))
+  drawMembers()
+  $('members').showModal()
+}
+const drawMembers = () => {
+  if (!people.inGroup(membersFor)) return $('members').close()
+  const all = membersOf(people.groups.get(membersFor))
+  $('member-list').replaceChildren(...all.map(key => {
+    const person = personOf(key)
+    const row = make('li', 'contact')
+    const avatar = make('span', 'avatar')
+    setAvatar(avatar, person)
+    const lines = make('span', 'lines')
+    const mine = key === profile.key
+    lines.append(make('b', '', mine ? `${person.name} (dig)` : person.name), make('small', '', mine ? '' : people.online(key) ? 'Online' : 'Offline'))
+    row.append(avatar, lines)
+    if (mine) return row
+    const {state} = people.contacts.get(key) ?? {}
+    if (state === 'sent') row.append(make('small', '', 'Anmodning sendt'))
+    else if (state !== 'accepted') row.append(Object.assign(make('button', '', 'Tilføj kontakt'), {type: 'button', onclick: () => people.add(key)}))
+    const out = Object.assign(make('button', 'icon'), {type: 'button', title: `Fjern ${person.name} fra gruppen`, innerHTML: icons.close, onclick: () => people.removeFromGroup(membersFor, key)})
+    out.setAttribute('aria-label', out.title)
+    row.append(out)
+    return row
+  }))
+  $('add-members').disabled = all.length >= MAX_MEMBERS
+}
+people.addEventListener('change', () => $('members').open && drawMembers())
+$('rename-form').onsubmit = e => {
+  e.preventDefault()
+  people.renameGroup(membersFor, $('group-rename').value)
+  $('members').close()
+}
+$('add-members').onclick = async () => {
+  const key = membersFor
+  const inside = membersOf(people.groups.get(key))
+  $('members').close()
+  const keys = await choosePeople({
+    title: `Tilføj til ${nameOf(people.groups.get(key))}`, button: 'Tilføj', room: MAX_MEMBERS - inside.length, note: tooOld,
+    leaveOut: k => inside.includes(k), none: 'Alle dine kontakter er allerede med.'
+  })
+  if (keys.length) people.addToGroup(key, keys)
+}
+
+// ---------- Searching ----------
+
+let findIn = null
+let findTimer = null
+const openFinder = key => {
+  findIn = key
+  $('find-words').value = ''
+  $('find-scope').hidden = !key
+  $('find-here').checked = Boolean(key)
+  if (key) $('find-scope').querySelector('span').textContent = `Kun i samtalen med ${nameOf(people.talk(key))}`
+  $('found').replaceChildren()
+  $('finder').showModal()
+  $('find-words').focus()
+}
+/** The part of a text around the first of the words, with the words marked. */
+const excerptOf = (text, words) => {
+  const flat = plainText(text).replace(/\s+/g, ' ')
+  const lower = flat.toLocaleLowerCase('da')
+  const first = Math.max(0, Math.min(...words.map(w => lower.indexOf(w)).filter(i => i >= 0), flat.length) - 30)
+  const part = flat.slice(first, first + 160)
+  const out = make('span', 'excerpt', first ? '…' : '')
+  const pattern = new RegExp(`(${words.map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})`, 'gi')
+  out.append(...part.split(pattern).map((t, i) => (i % 2 ? make('mark', '', t) : t)))
+  return out
+}
+const find = async () => {
+  const words = $('find-words').value
+  const found = await people.search(words, $('find-here').checked ? findIn : undefined)
+  if (words !== $('find-words').value) return
+  const wanted = words.toLocaleLowerCase('da').split(/\s+/).filter(Boolean)
+  $('found').replaceChildren(...found.slice(0, 100).map(m => {
+    const chat = people.talk(m.contact)
+    const row = Object.assign(make('button', 'contact'), {type: 'button'})
+    const avatar = make('span', `avatar ${isGroup(chat.key) ? 'group' : ''}`)
+    setAvatar(avatar, {...chat, key: isGroup(chat.key) ? chat.key.slice(2) : chat.key, name: nameOf(chat)})
+    const lines = make('span', 'lines')
+    const who = m.mine ? 'Dig' : personOf(m.from ?? m.contact).name
+    lines.append(make('b', '', isGroup(chat.key) || m.mine ? `${who} · ${nameOf(chat)}` : who), excerptOf(m.text, wanted))
+    row.append(avatar, lines, make('small', '', listTime(m.at)))
+    row.onclick = () => {
+      $('finder').close()
+      $('home-inner').classList.remove('filing')
+      reveal(() => talk.jumpTo(m))
+    }
+    return row
+  }))
+  if (!found.length && wanted.length) $('found').append(make('p', 'hint', 'Ingen beskeder passer.'))
+}
+$('find-words').oninput = () => {
+  clearTimeout(findTimer)
+  findTimer = setTimeout(find, 120)
+}
+$('find-here').onchange = find
+$('open-search').onclick = () => openFinder(null)
+addEventListener('keydown', e => {
+  if (e.key.toLowerCase() !== 'f' || !e.ctrlKey || e.altKey || document.querySelector('dialog[open]')) return
+  e.preventDefault()
+  openFinder(talk.visible ? talk.open : null)
+})
 
 // ---------- Calls ----------
 
@@ -332,7 +526,7 @@ const join = async options => {
   // Only a fresh page has one, so pick up from here after a reload.
   if (usedCodes.has(options.code)) {
     resuming = true
-    sessionStorage.setItem('resume', JSON.stringify(options))
+    sessionStorage.setItem('resume', JSON.stringify({...options, talk: talk.open, panel: document.body.classList.contains('panel'), drafts: talk.drafts}))
     await endCall()
     location.reload()
     return false
@@ -340,7 +534,9 @@ const join = async options => {
   usedCodes.add(options.code)
   try {
     await enterCall({...options, profile})
-    return Boolean(currentCall())
+    if (!currentCall()) return false
+    if (options.group) calls.enter(options.group, options.code)
+    return true
   } catch (err) {
     console.error(err)
     notify('Opkaldet kunne ikke startes. Prøv igen.')
@@ -348,50 +544,97 @@ const join = async options => {
   }
 }
 
+/** Goes into the call that a group always has. */
+const joinGroup = async (group, video = false) => {
+  if (busy || calls.isMine(group) || !people.inGroup(group)) return
+  if (!mailbox.open) return notify('Du har ikke forbindelse lige nu. Tjek dit internet, og prøv igen.')
+  if (calls.inside(group).length >= MAX_CALL) return notify(`Der er allerede ${MAX_CALL} i opkaldet, og der kan ikke være flere.`)
+  busy = true
+  await join({code: calls.code(group) ?? newRoomCode(), contacts: true, group, title: nameOf(people.groups.get(group)), video})
+  busy = false
+  if (moveTo) moveGroup(moveTo)
+}
+let moveTo = null
+/** Two of us started the group's call at the same moment, so one of us moves over to the other. */
+const moveGroup = async code => {
+  moveTo = busy ? code : null
+  const {group, title} = currentCall() ?? {}
+  if (busy || !group || currentCall().code === code) return
+  busy = true
+  await join({code, contacts: true, group, title, ...callState()})
+  busy = false
+}
+calls.addEventListener('switch', ({detail: {code}}) => moveGroup(code))
+calls.addEventListener('opened', ({detail: {group, key}}) => {
+  const {muted} = people.groups.get(group)
+  if (!muted) tell({title: `${personOf(key).name} er i opkald i ${nameOf(people.groups.get(group))}`, body: 'Du kan hoppe ind, når du vil.', talk: group})
+})
+people.addEventListener('change', () => {
+  const {group, title} = currentCall() ?? {}
+  if (!group || people.inGroup(group)) return
+  endCall()
+  notify(`Du er ikke længere med i ${title}.`)
+})
+callEvents.addEventListener('people', () => calls.count(othersHere()))
+callEvents.addEventListener('ring', () => {
+  const {group} = currentCall()
+  const missing = people.others(group).filter(k => !inThisCall(k) && !hasGuest(k))
+  const here = missing.filter(k => people.online(k) && !people.busy(k)).slice(0, MAX_CALL - callSize())
+  if (here.length) return call(here)
+  notify(missing.length ? 'Ingen af de andre kan ringes op lige nu.' : 'Alle er her allerede.')
+})
+
 /** Rings contacts, into the call we are in or a new one. */
 const call = async (keys, video = false) => {
   if (!keys.length || busy) return
   if (!mailbox.open) return notify('Du har ikke forbindelse lige nu. Tjek dit internet, og prøv igen.')
+  if (callSize() + keys.length > MAX_CALL) return notify(`Der kan være ${MAX_CALL} i et opkald.`)
   busy = true
   try {
     if (!currentCall() && !(await join({code: newRoomCode(), contacts: true, video}))) return
   } finally {
     busy = false
   }
+  const {code, group} = currentCall()
   // The guests must be there before the first check for an empty call.
-  for (const key of keys) setGuest({...people.contacts.get(key), name: nameOf(people.contacts.get(key))}, 'Ringer…')
-  ringer.ring(keys, {code: currentCall().code, video})
+  for (const key of keys) setGuest(personOf(key), 'Ringer…')
+  const members = group ? people.others(group) : []
+  ringer.ring(keys.filter(k => members.includes(k)), {code, video, group})
+  ringer.ring(keys.filter(k => !members.includes(k)), {code, video})
   drawRinging()
 }
 let busy = false
 
-const drawRinging = () => ringTone(ringer.incoming ? 'incoming' : ringer.ringing.length && currentCall() ? 'outgoing' : null)
+const drawRinging = () => ringTone(ringer.incoming && !prefs.busy ? 'incoming' : ringer.ringing.length && currentCall() ? 'outgoing' : null)
 
 const settle = (key, status, text) => {
-  const contact = people.contacts.get(key)
-  if (contact) setGuest({...contact, name: nameOf(contact)}, status)
-  if (contact && text) notify(`${nameOf(contact)} ${text}`)
+  setGuest(personOf(key), status)
+  if (text) notify(`${personOf(key).name} ${text}`)
   drawRinging()
 }
 ringer.addEventListener('answered', ({detail: {key}}) => settle(key, inThisCall(key) ? null : 'Forbinder…'))
 ringer.addEventListener('declined', ({detail: {key}}) => settle(key, null, 'tog ikke imod opkaldet.'))
 ringer.addEventListener('unanswered', ({detail: {key}}) => {
   settle(key, null, 'svarede ikke.')
-  people.note(key, 'missed')
+  if (!currentCall()?.group) people.note(key, 'missed')
 })
 ringer.addEventListener('crossed', ({detail: {ring}}) => answer(ring, false))
 ringer.addEventListener('incoming', () => {
   drawRinging()
   const ring = ringer.incoming
   if (!ring) return $('incoming').close()
-  const contact = people.contacts.get(ring.from)
-  setAvatar($('incoming').querySelector('.avatar'), {...contact, name: nameOf(contact)})
-  $('incoming-name').textContent = `${nameOf(contact)} ringer`
-  $('incoming-text').textContent = currentCall() ? 'Hvis du svarer, forlader du det opkald, du er i.' : ring.video ? 'Videoopkald' : ''
+  const {name} = personOf(ring.from)
+  const group = ring.group && nameOf(people.groups.get(ring.group))
+  setAvatar($('incoming').querySelector('.avatar'), personOf(ring.from))
+  $('incoming-name').textContent = `${name} ringer`
+  $('incoming-text').textContent = [
+    group && `Gruppeopkald i ${group}.`,
+    currentCall() ? 'Hvis du svarer, forlader du det opkald, du er i.' : ring.video ? 'Videoopkald' : ''
+  ].filter(Boolean).join(' ')
   $('incoming-text').hidden = !$('incoming-text').textContent
   $('incoming').showModal()
   $('answer').focus()
-  tell({title: `${nameOf(contact)} ringer`, body: 'Åbn OpenCall for at svare.', talk: ring.from, call: true})
+  tell({title: `${name} ringer${group ? ` fra ${group}` : ''}`, body: 'Åbn OpenCall for at svare.', talk: ring.from, call: true})
 })
 
 const answer = async (ring, video) => {
@@ -399,11 +642,11 @@ const answer = async (ring, video) => {
   if (!code) return
   if (currentCall()?.code === code) return
   ringer.cancel()
-  const contact = people.contacts.get(ring.from)
-  if (await join({code, contacts: true, video, from: ring.from})) welcome(contact)
+  const group = ring.group && people.inGroup(ring.group) ? {group: ring.group, title: nameOf(people.groups.get(ring.group))} : {}
+  if (await join({code, contacts: true, video, from: ring.from, ...group})) welcome(ring.from)
 }
 // The person who rang is already in the room.
-const welcome = contact => setGuest({...contact, name: nameOf(contact)}, 'Forbinder…')
+const welcome = key => inThisCall(key) || setGuest(personOf(key), 'Forbinder…')
 
 const pickUp = video => {
   const ring = ringer.answer(true)
@@ -414,11 +657,15 @@ $('answer-video').onclick = () => pickUp(true)
 $('decline').onclick = () => ringer.answer(false)
 $('incoming').oncancel = e => e.preventDefault() // Escape shouldn't turn a friend away by accident
 
-callEvents.addEventListener('end', ({detail: {met, seconds}}) => {
-  for (const key of ringer.ringing) people.note(key, 'missed')
+callEvents.addEventListener('end', ({detail: {met, seconds, group}}) => {
+  if (!group) for (const key of ringer.ringing) people.note(key, 'missed')
   if (!resuming) ringer.cancel()
   drawRinging()
-  for (const key of met) people.note(key, 'call', {seconds})
+  if (!group) for (const key of met) people.note(key, 'call', {seconds})
+  else {
+    calls.leave()
+    if (met.length) people.note(group, 'call', {seconds})
+  }
   talk.render()
 })
 window.desktop.onHidden(() => endCall()) // never keep a camera or microphone on behind a closed window
@@ -426,36 +673,25 @@ window.desktop.onHidden(() => endCall()) // never keep a camera or microphone on
 $('ring').onclick = () => ringOpen(false)
 $('ring-video').onclick = () => ringOpen(true)
 const ringOpen = video => {
-  if (inThisCall(talk.open) || hasGuest(talk.open)) return notify(`${nameOf(people.contacts.get(talk.open))} er allerede med.`)
-  call([talk.open], video)
+  const key = talk.open
+  if (isGroup(key)) return calls.isMine(key) ? notify('Du er allerede i gruppens opkald.') : joinGroup(key, video)
+  if (inThisCall(key) || hasGuest(key)) return notify(`${personOf(key).name} er allerede med.`)
+  call([key], video)
 }
 
 // ---------- Choosing who to call ----------
 
 /** Asks the user to pick contacts. Resolves to their keys, or an empty list. */
-const choosePeople = ({title, button, leaveOut = () => false, none = 'Du har ingen kontakter endnu.'}) =>
+const choosePeople = ({title, button, leaveOut, room, note, none = 'Du har ingen kontakter endnu.'}) =>
   new Promise(resolve => {
     const dialog = $('inviter')
-    const free = [...people.contacts.values()]
-      .filter(c => c.state === 'accepted' && !leaveOut(c.key))
-      .sort((a, b) => people.online(b.key) - people.online(a.key) || nameOf(a).localeCompare(nameOf(b), 'da'))
+    const free = friends(leaveOut)
     dialog.querySelector('h2').textContent = title
     $('invite-ring').textContent = button
-    $('invitees').replaceChildren(...free.map(contact => {
-      const label = make('label', 'contact')
-      const box = Object.assign(make('input'), {type: 'checkbox', value: contact.key})
-      const avatar = make('span', 'avatar')
-      setAvatar(avatar, {...contact, name: nameOf(contact)})
-      const lines = make('span', 'lines')
-      lines.append(make('b', '', nameOf(contact)), make('small', '', people.online(contact.key) ? 'Online' : 'Offline'))
-      label.append(avatar, lines, box)
-      return label
-    }))
+    const chosen = pickList($('invitees'), {free, room, note, onChange: keys => ($('invite-ring').disabled = !keys.length)})
     if (!free.length) $('invitees').append(make('p', 'hint', none))
-    const chosen = () => [...$('invitees').querySelectorAll('input:checked')].map(b => b.value)
     let result = []
     $('invite-ring').disabled = true
-    $('invitees').onchange = () => ($('invite-ring').disabled = !chosen().length)
     $('invite-ring').onclick = () => {
       result = chosen()
       dialog.close()
@@ -464,13 +700,17 @@ const choosePeople = ({title, button, leaveOut = () => false, none = 'Du har ing
     dialog.showModal()
   })
 
-$('new-call').onclick = $('invite').onclick = async () =>
+$('new-call').onclick = $('invite').onclick = async () => {
+  const room = MAX_CALL - callSize()
+  if (room < 1) return notify(`Der kan være ${MAX_CALL} i et opkald.`)
   call(await choosePeople({
     title: currentCall() ? 'Hvem skal med i opkaldet?' : 'Hvem vil du ringe til?',
     button: 'Ring op',
+    room,
     leaveOut: key => inThisCall(key) || hasGuest(key),
     none: currentCall() ? 'Alle dine kontakter er allerede med.' : undefined
   }))
+}
 
 // ---------- Room codes ----------
 
@@ -557,9 +797,9 @@ setInterval(refreshBackup, 3_600_000)
 
 // ---------- Everything else ----------
 
-for (const [id, icon] of [['open-settings', 'settings'], ['call-settings', 'settings'], ['invite', 'addPerson']]) $(id).innerHTML = icons[icon]
+for (const [id, icon] of [['open-settings', 'settings'], ['call-settings', 'settings'], ['invite', 'addPerson'], ['open-search', 'search'], ['new-group', 'plus'], ['add-contact', 'addPerson']]) $(id).innerHTML = icons[icon]
 $('toggle-panel').insertAdjacentHTML('afterbegin', icons.chat)
-for (const [id, icon, text] of [['open-files', 'shared', 'Filer'], ['add-contact', 'addPerson', 'Tilføj kontakt'], ['new-call', 'people', 'Nyt opkald'], ['open-room', 'key', 'Rumkode']]) {
+for (const [id, icon, text] of [['open-files', 'shared', 'Filer'], ['new-call', 'people', 'Nyt opkald'], ['open-room', 'key', 'Rumkode']]) {
   $(id).insertAdjacentHTML('afterbegin', icons[icon])
   $(id).querySelector('svg').after(text)
 }
@@ -573,6 +813,12 @@ $('call-settings').onclick = () => openSettings(files, 'media')
 $('set-days').onchange = e => {
   savePrefs({days: Number(e.target.value)})
   files.sweep()
+}
+$('set-busy').onchange = e => {
+  savePrefs({busy: e.target.checked})
+  people.setBusy(prefs.busy)
+  showConnection()
+  drawRinging()
 }
 $('edit-profile').onclick = () => {
   $('settings').close()
@@ -588,7 +834,10 @@ const resume = sessionStorage.getItem('resume')
 sessionStorage.removeItem('resume')
 if (!resume) newsAfterUpdate()
 else {
-  const options = JSON.parse(resume)
-  const contact = people.contacts.get(options.from)
-  if ((await join(options)) && contact) welcome(contact)
+  const {talk: open, panel, drafts, ...options} = JSON.parse(resume)
+  talk.drafts = drafts
+  if (open) talk.show(open)
+  const joined = await join(options)
+  document.body.classList.toggle('panel', joined && panel)
+  if (joined && options.from) welcome(options.from)
 }

@@ -83,7 +83,7 @@ export class FilesView {
   }
 
   #names(keys) {
-    return new Intl.ListFormat('da').format(keys.filter(k => this.#people.contacts.has(k)).map(k => nameOf(this.#people.contacts.get(k))))
+    return new Intl.ListFormat('da').format(keys.map(k => nameOf({...this.#people.person(k), key: k})))
   }
 
   #mine(file) {
@@ -97,8 +97,7 @@ export class FilesView {
 
   #theirs(file) {
     const files = this.#files
-    const contact = this.#people.contacts.get(file.contact)
-    const name = contact ? nameOf(contact) : 'Ukendt'
+    const name = nameOf({...this.#people.person(file.contact), key: file.contact})
     const online = this.#people.online(file.contact)
     const from = `Fra ${name} · ${sizeText(file.size)}`
     const drop = ['Fjern', () => files.dismiss(file.id), 'link']

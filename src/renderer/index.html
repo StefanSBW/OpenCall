@@ -24,18 +24,34 @@
 
 <div id="app" hidden>
   <main id="call" hidden>
+    <header id="call-head"><b id="call-title"></b><span id="call-time"></span></header>
+    <div id="watch-bar" hidden>
+      <button id="watch-play" class="icon"></button>
+      <span class="lines"><b id="watch-title"></b><small id="watch-status" role="status"></small></span>
+      <button id="watch-open">Åbn i browseren</button>
+      <button id="watch-stop">Stop for alle</button>
+    </div>
+    <div id="film" hidden></div>
     <section id="stage"></section>
     <section id="tiles"></section>
     <div id="waiting">
       <h2>Venter på de andre</h2>
-      <p>Send dem rumkoden:</p>
-      <button id="copy-code" class="code-button" title="Kopiér rumkoden"></button>
+      <div id="waiting-room">
+        <p>Send dem rumkoden:</p>
+        <button id="copy-code" class="code-button" title="Kopiér rumkoden"></button>
+      </div>
+      <div id="waiting-group">
+        <p>De andre i gruppen kan se, at du er her, og hoppe ind, når de vil.</p>
+        <button id="ring-group" class="primary">Ring til dem</button>
+      </div>
       <p id="relay-status" class="hint"></p>
     </div>
     <nav id="controls" aria-label="Opkald">
       <button id="toggle-mic" title="Mikrofon (M)"></button>
+      <button id="toggle-deaf" title="Lyd fra de andre (D)"></button>
       <button id="toggle-cam" title="Kamera (V)"></button>
       <button id="toggle-screen" title="Del skærm (S)"></button>
+      <button id="toggle-watch" title="Se sammen (W)" aria-label="Se sammen"></button>
       <button id="invite" title="Ring en kontakt op" aria-label="Ring en kontakt op"></button>
       <button id="toggle-panel" title="Chat (C)" aria-label="Chat"><span class="badge" hidden></span></button>
       <button id="call-settings" title="Lyd og billede" aria-label="Lyd og billede"></button>
@@ -51,10 +67,17 @@
             <span class="avatar"></span>
             <span class="lines"><b></b><small id="connection"></small></span>
           </button>
+          <button id="open-search" class="icon" title="Søg i samtaler (Ctrl+F)" aria-label="Søg i samtaler"></button>
           <button id="open-settings" class="icon" title="Indstillinger" aria-label="Indstillinger"></button>
         </header>
         <button type="button" id="update" class="primary" hidden></button>
-        <div id="contacts"></div>
+        <div id="talks">
+          <div id="requests"></div>
+          <div id="groups-head" class="section"><h2>Grupper</h2><button id="new-group" class="icon" title="Ny gruppe" aria-label="Ny gruppe"></button></div>
+          <div id="groups"></div>
+          <div class="section"><h2>Kontakter</h2><button id="add-contact" class="icon" title="Tilføj kontakt" aria-label="Tilføj kontakt"></button></div>
+          <div id="contacts"></div>
+        </div>
         <div id="backup-hint" hidden>
           <p></p>
           <button type="button" id="hint-open" class="link">Lav sikkerhedskopi</button>
@@ -62,7 +85,6 @@
         </div>
         <footer>
           <button id="open-files" class="wide"><span class="badge" hidden></span></button>
-          <button id="add-contact" class="wide"></button>
           <button id="new-call" class="wide"></button>
           <button id="open-room" class="wide"></button>
         </footer>
@@ -80,15 +102,24 @@
           <span class="lines"><b id="talk-name"></b><small id="talk-status"></small></span>
           <button id="ring-video" class="icon" title="Videoopkald" aria-label="Videoopkald"></button>
           <button id="ring" class="icon" title="Ring op" aria-label="Ring op"></button>
-          <button id="talk-more" class="icon" title="Fjern kontakt" aria-label="Fjern kontakt"></button>
+          <button id="talk-more" class="icon" title="Mere" aria-label="Mere"></button>
         </header>
         <div id="messages" role="log" tabindex="0"></div>
+        <button id="to-end" class="icon" title="Til de nyeste" aria-label="Til de nyeste" hidden></button>
         <div id="attached" hidden></div>
+        <div id="about" hidden>
+          <span class="lines"><b></b><span></span></span>
+          <button type="button" id="about-close" class="icon" title="Annuller (Esc)" aria-label="Annuller"></button>
+        </div>
+        <div id="mentions" role="listbox" aria-label="Medlemmer" hidden></div>
         <form id="composer">
           <button type="button" id="attach" class="icon" title="Send billede eller fil" aria-label="Send billede eller fil"></button>
           <textarea id="text" rows="1" maxlength="4000"></textarea>
+          <button type="button" id="emoji" class="icon" title="Emoji" aria-label="Emoji"></button>
           <button type="submit" id="send" class="icon" title="Send" aria-label="Send"></button>
         </form>
+        <p id="no-write" class="hint" hidden>Du kan læse samtalen, men ikke skrive i den længere.</p>
+        <p id="typing" aria-live="polite"></p>
       </section>
 
       <section id="files" aria-labelledby="files-title">
@@ -108,6 +139,12 @@
 </div>
 
 <div id="notice" role="status" popover="manual"></div>
+<div id="menu" role="menu" popover></div>
+<div id="quick-react" popover></div>
+<div id="emojis" popover>
+  <input id="emoji-search" placeholder="Søg" aria-label="Søg efter emoji" spellcheck="false">
+  <div id="emoji-grid"></div>
+</div>
 
 <dialog id="incoming" aria-labelledby="incoming-name">
   <span class="avatar"></span>
@@ -186,9 +223,83 @@
   </form>
 </dialog>
 
+<dialog id="grouper">
+  <form id="group-form" autocomplete="off">
+    <h2>Ny gruppe</h2>
+    <label for="group-name">Navn</label>
+    <input id="group-name" maxlength="40" required spellcheck="false">
+    <p>Hvem skal være med?</p>
+    <div id="group-people"></div>
+    <p class="hint">Op til 10 i en gruppe, og op til 5 i opkaldet på samme tid. Alle i gruppen kan tilføje og fjerne andre.</p>
+    <div class="actions">
+      <button type="button" class="quiet" data-close>Annuller</button>
+      <button type="submit" id="create-group" class="primary" disabled>Opret gruppe</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="members">
+  <form id="rename-form" autocomplete="off">
+    <h2>Gruppen</h2>
+    <label for="group-rename">Navn</label>
+    <div class="row">
+      <input id="group-rename" maxlength="40" required spellcheck="false">
+      <button type="submit">Gem navn</button>
+    </div>
+  </form>
+  <h3>Medlemmer</h3>
+  <ul id="member-list"></ul>
+  <div class="actions">
+    <button type="button" id="add-members">Tilføj medlemmer</button>
+    <button type="button" class="primary" data-close>Færdig</button>
+  </div>
+</dialog>
+
+<dialog id="finder" aria-label="Søg i samtaler">
+  <input id="find-words" placeholder="Søg i samtaler" aria-label="Søg i samtaler" spellcheck="false">
+  <label class="check" id="find-scope"><input type="checkbox" id="find-here"> <span></span></label>
+  <div id="found"></div>
+  <div class="actions"><button type="button" class="quiet" data-close>Luk</button></div>
+</dialog>
+
+<dialog id="watcher">
+  <form id="watch-form" autocomplete="off">
+    <h2>Se sammen</h2>
+    <p>Alle afspiller selv. OpenCall sørger for, at I er samme sted, og alle kan pause og spole.</p>
+    <label for="watch-address">Link fra YouTube, Netflix eller en anden tjeneste</label>
+    <div class="row">
+      <input id="watch-address" placeholder="https://" spellcheck="false">
+      <button type="submit" class="primary">Se sammen</button>
+    </div>
+    <p id="watch-error" class="error" role="alert" hidden></p>
+  </form>
+  <section class="group">
+    <h3>Netflix, Disney+, HBO Max og andre</h3>
+    <div id="watch-connected">
+      <p id="watch-none" class="hint">Åbn filmen i din browser, og tryk på afspil. Så dukker den op her. Hver af jer skal have sit eget abonnement.</p>
+      <ul id="watch-tabs"></ul>
+    </div>
+    <div id="watch-install">
+      <p>De kan kun afspilles i din browser, så den skal have OpenCalls udvidelse. Det gøres én gang på hver computer:</p>
+      <ol>
+        <li>Skriv <b>edge://extensions</b> eller <b>chrome://extensions</b> i browserens adressefelt.</li>
+        <li>Slå <b>Udviklertilstand</b> til.</li>
+        <li>Vælg <b>Indlæs upakket</b>, og vælg mappen her.</li>
+      </ol>
+      <button type="button" id="watch-folder">Vis mappen med udvidelsen</button>
+    </div>
+  </section>
+  <section class="group">
+    <h3>En film, I har på computeren</h3>
+    <p class="hint">Alle skal have deres egen kopi af filen. MP4 og WebM virker bedst.</p>
+    <button type="button" id="watch-pick">Vælg fil…</button>
+  </section>
+  <div class="actions"><button type="button" class="quiet" data-close>Luk</button></div>
+</dialog>
+
 <dialog id="remover">
   <h2></h2>
-  <p>Jeres samtale slettes også på denne computer.</p>
+  <p></p>
   <div class="actions">
     <button type="button" class="quiet" data-close>Annuller</button>
     <button type="button" id="remove" class="danger">Fjern kontakt</button>
@@ -244,6 +355,13 @@
     <label><input type="radio" name="mode" value="smooth" checked> <span><b>Flydende</b> Film og spil, 60 billeder i sekundet</span></label>
     <label><input type="radio" name="mode" value="sharp"> <span><b>Skarp</b> Tekst og programmer, 30 billeder i sekundet</span></label>
   </fieldset>
+  <label for="screen-height">Højeste opløsning</label>
+  <select id="screen-height">
+    <option value="0">Som skærmen er</option>
+    <option value="1440">1440p</option>
+    <option value="1080">1080p</option>
+    <option value="720">720p</option>
+  </select>
   <label class="check"><input type="checkbox" id="share-audio"> <span>Del også computerens lyd</span></label>
   <p id="echo-warning" class="hint" hidden>På denne Windows-version kommer opkaldets lyd med, så de andre kan høre sig selv. Det kræver Windows 11 at undgå.</p>
   <div class="actions">
@@ -257,6 +375,7 @@
   <div role="tablist" aria-label="Indstillinger" aria-orientation="vertical">
     <button type="button" role="tab" data-tab="general" id="tab-general" aria-controls="set-general">Generelt</button>
     <button type="button" role="tab" data-tab="media" id="tab-media" aria-controls="set-media">Lyd og billede</button>
+    <button type="button" role="tab" data-tab="keys" id="tab-keys" aria-controls="set-keys">Genveje</button>
     <button type="button" role="tab" data-tab="notices" id="tab-notices" aria-controls="set-notifications">Notifikationer</button>
     <button type="button" role="tab" data-tab="files" id="tab-files" aria-controls="set-files">Filer og samtaler</button>
     <button type="button" role="tab" data-tab="updates" id="tab-updates" aria-controls="set-updates">Opdateringer</button>
@@ -265,6 +384,19 @@
     <h3>Profil</h3>
     <p class="hint">Dit navn, dit billede og din kontaktkode.</p>
     <button type="button" id="edit-profile">Redigér profil…</button>
+    <div class="group">
+      <label class="check"><input type="checkbox" id="set-busy"> <span>Forstyr ikke</span></label>
+      <p class="hint">Ingen ringetone og ingen notifikationer. Dine kontakter kan se, at du ikke vil forstyrres.</p>
+    </div>
+    <div class="group">
+      <label for="set-zoom">Størrelse på tekst og knapper</label>
+      <select id="set-zoom">
+        <option value="90">Mindre</option>
+        <option value="100">Normal</option>
+        <option value="110">Større</option>
+        <option value="125">Størst</option>
+      </select>
+    </div>
     <div id="background" class="group" hidden>
       <h3>Når OpenCall ikke er åben</h3>
       <label class="check"><input type="checkbox" id="set-stay"> <span>Kør videre ved uret, når vinduet lukkes</span></label>
@@ -276,8 +408,17 @@
     <label for="set-mic">Mikrofon</label>
     <div class="row"><select id="set-mic"></select><button type="button" id="test-mic">Prøv</button></div>
     <progress id="mic-level" max="1" value="0" aria-label="Lydstyrke fra mikrofonen" hidden></progress>
-    <label class="check"><input type="checkbox" id="set-noise"> <span>Støjreduktion og automatisk lydstyrke</span></label>
-    <p class="hint">Slå det fra, hvis du har en god mikrofon i et stille rum. Så lyder stemmen mere naturlig.</p>
+    <label for="set-noise">Støjfjernelse</label>
+    <select id="set-noise">
+      <option value="off">Fra: god mikrofon i et stille rum</option>
+      <option value="standard">Standard: dæmper støj og tilpasser lydstyrken</option>
+      <option value="strong">Kraftig: fjerner også tastatur og ventilator</option>
+    </select>
+    <label for="set-gain">Mikrofonens lydstyrke <output id="gain-value"></output></label>
+    <input type="range" id="set-gain" min="0" max="200" step="5">
+    <label for="set-gate">Lydport <output id="gate-value"></output></label>
+    <input type="range" id="set-gate" min="0" max="60" step="1">
+    <p class="hint">Lyde under grænsen bliver ikke sendt. Tryk på Prøv ved mikrofonen, og sæt den, så kun din stemme slipper igennem.</p>
     <label for="set-speaker">Højttaler</label>
     <div class="row"><select id="set-speaker"></select><button type="button" id="test-speaker">Prøv</button></div>
     <label for="set-cam">Kamera</label>
@@ -289,11 +430,34 @@
       <option value="smooth">Flydende: film og spil</option>
       <option value="sharp">Skarp: tekst og programmer</option>
     </select>
+    <label for="set-upload">Brug højst så meget af din upload</label>
+    <select id="set-upload">
+      <option value="0">Ingen grænse</option>
+      <option value="40">40 Mbit/s</option>
+      <option value="20">20 Mbit/s</option>
+      <option value="10">10 Mbit/s</option>
+      <option value="5">5 Mbit/s</option>
+    </select>
+    <p class="hint">Dit billede sendes direkte til hver af de andre. Sæt en grænse, hvis dit internet bliver langsomt, når I er mange.</p>
+  </div>
+  <div id="set-keys" role="tabpanel" aria-labelledby="tab-keys" hidden>
+    <label for="set-talk">Mikrofonen</label>
+    <select id="set-talk">
+      <option value="open">Åben hele tiden</option>
+      <option value="push">Tryk for at tale</option>
+    </select>
+    <p id="talk-hint" class="error" hidden>Vælg en tast herunder. Indtil da er mikrofonen åben.</p>
+    <div class="shortcut"><span>Tryk for at tale</span><button type="button" data-shortcut="talk"></button></div>
+    <div class="shortcut"><span>Mikrofon til og fra</span><button type="button" data-shortcut="mute"></button></div>
+    <div class="shortcut"><span>Al lyd til og fra</span><button type="button" data-shortcut="deafen"></button></div>
+    <p class="hint">Genvejene virker også, når et spil eller et andet program er forrest, men kun mens du er i et opkald. Museknapper kan også bruges.</p>
+    <p id="keys-missing" class="error" hidden>Genveje virker ikke på denne computer.</p>
   </div>
   <div id="set-notifications" role="tabpanel" aria-labelledby="tab-notices" hidden>
     <label class="check"><input type="checkbox" id="set-notices"> <span>Giv besked om nye beskeder og filer</span></label>
     <label class="check"><input type="checkbox" id="set-preview"> <span>Vis beskedens tekst</span></label>
-    <p class="hint">Du får altid besked, når nogen ringer.</p>
+    <label class="check"><input type="checkbox" id="set-sounds"> <span>Lyde i opkald, når nogen kommer, går, eller du slår mikrofonen fra</span></label>
+    <p class="hint">Du får altid besked, når nogen ringer, medmindre du har valgt Forstyr ikke.</p>
     <div class="group">
       <label for="set-ring">Ringetonens lydstyrke</label>
       <input type="range" id="set-ring" min="0" max="100" step="5">
@@ -336,6 +500,7 @@
   <div class="actions"><button type="button" class="primary" data-close>Luk</button></div>
 </dialog>
 <input type="file" id="chat-file" multiple hidden>
+<input type="file" id="film-file" accept="video/*,.mkv" hidden>
 <input type="file" id="any-file" multiple hidden>
 <input type="file" id="picture-file" accept="image/*" hidden>
 <script type="module" src="app.js"></script>

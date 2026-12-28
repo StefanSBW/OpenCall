@@ -4,7 +4,10 @@ const os = require('node:os')
 const {pathToFileURL} = require('node:url')
 const backup = require('./backup.cjs')
 const {createBackground} = require('./background.cjs')
+const {createBridge} = require('./bridge.cjs')
+const {prepareExtension} = require('./extension.cjs')
 const {createFiles} = require('./files.cjs')
+const {startHotkeys} = require('./hotkeys.cjs')
 const {loadProfile, saveProfile} = require('./profile.cjs')
 const {createShares, plainName} = require('./shares.cjs')
 const {startUpdates} = require('./updates.cjs')
@@ -37,6 +40,9 @@ let background = null
 const files = createFiles()
 let shares = null
 let quitting = false
+let hotkeys = null
+let extension = null
+let bridge = null
 const notices = new Map() // keeps shown notifications alive, so clicking them works
 
 const fromApp = event => event.senderFrame?.url.startsWith(`${ORIGIN}/`)
@@ -46,7 +52,10 @@ const csp = [
   "img-src 'self' data: blob:",
   "media-src 'self' blob: mediastream:",
   "style-src 'self'",
-  `connect-src wss:${devRelays ? ' ws:' : ''}`,
+  // Noise removal is WebAssembly, and YouTube is shown inside a page from this computer, see bridge.cjs.
+  "script-src 'self' 'wasm-unsafe-eval'",
+  'frame-src http://127.0.0.1:*',
+  `connect-src 'self' wss:${devRelays ? ' ws:' : ''}`,
   "object-src 'none'",
   "base-uri 'none'",
   "frame-ancestors 'none'"
@@ -120,7 +129,7 @@ const createWindow = ({hidden = false} = {}) => {
   win.loadURL(`${ORIGIN}/`)
 }
 
-ipcMain.handle('env', event => (fromApp(event) ? {devRelays, ownAudioExcluded, version: app.getVersion(), update: updates.status(), background: background.settings()} : null))
+ipcMain.handle('env', event => (fromApp(event) ? {devRelays, ownAudioExcluded, version: app.getVersion(), update: updates.status(), background: background.settings(), hotkeys: Boolean(hotkeys)} : null))
 
 const handle = (channel, act) => ipcMain.handle(channel, (event, ...args) => (fromApp(event) ? act(...args) : null))
 
@@ -135,6 +144,18 @@ handle('profile:load', async () => {
 handle('profile:save', async profile => {
   await saveProfile(profile)
   files.setSecret(profile.secret)
+})
+
+handle('hotkeys:set', shortcuts => hotkeys?.set(shortcuts))
+handle('hotkeys:capture', () => hotkeys?.capture() ?? null)
+handle('hotkeys:cancel', () => hotkeys?.cancel())
+
+// Starts the first time somebody wants to watch something together.
+handle('watch:start', async () => ({port: await bridge.start(), connected: bridge.connected()}))
+handle('watch:browser', message => bridge.send(message))
+handle('watch:folder', () => shell.showItemInFolder(path.join(extension.folder, 'manifest.json')))
+handle('watch:open', url => {
+  if (typeof url === 'string' && /^https:\/\//.test(url)) return shell.openExternal(url)
 })
 
 handle('files:append', (id, index, data) => files.append(id, index, data))
@@ -212,6 +233,7 @@ ipcMain.handle('screen:choose', (event, choice) => {
 
 ipcMain.handle('call:active', (event, active) => {
   if (!fromApp(event)) return
+  hotkeys?.setActive(active)
   if (active && blocker === null) blocker = powerSaveBlocker.start('prevent-display-sleep')
   if (!active && blocker !== null) {
     powerSaveBlocker.stop(blocker)
@@ -230,7 +252,7 @@ else {
     Menu.setApplicationMenu(null)
     protocol.handle('app', serveApp)
 
-    const allowed = new Set(['media', 'display-capture', 'speaker-selection', 'fullscreen', 'clipboard-sanitized-write'])
+    const allowed = new Set(['media', 'display-capture', 'speaker-selection', 'fullscreen', 'clipboard-sanitized-write', 'picture-in-picture'])
     const ses = session.defaultSession
     ses.setPermissionCheckHandler((_wc, permission, origin) => allowed.has(permission) && origin.replace(/\/$/, '') === ORIGIN)
     ses.setPermissionRequestHandler((_wc, permission, done, details) =>
@@ -248,11 +270,19 @@ else {
     })
 
     shares = createShares()
+    hotkeys = startHotkeys(event => win?.webContents.send('hotkey', event))
+    extension = prepareExtension()
+    bridge = createBridge({
+      extension,
+      onMessage: message => win?.webContents.send('watch:message', message),
+      onStatus: connected => win?.webContents.send('watch:status', connected)
+    })
     background = createBackground({open: showWindow, icon: path.join(DIST, 'icon.png')})
     createWindow({hidden: process.argv.includes('--hidden') && background.staysOpen()})
     powerMonitor.on('resume', () => win?.webContents.send('computer:awake'))
     updates = startUpdates(status => win?.webContents.send('update:status', status))
   })
 
+  app.on('will-quit', () => hotkeys?.stop())
   app.on('window-all-closed', () => app.quit())
 }

@@ -1,59 +1,173 @@
 import {icons} from './icons.js'
-import {setAvatar} from './ui.js'
+import {prefs, savePrefs, setAvatar} from './ui.js'
 
 const el = (tag, className) => Object.assign(document.createElement(tag), {className})
+const button = (icon, title, act) => {
+  const b = Object.assign(el('button'), {type: 'button', title, innerHTML: icons[icon], onclick: act})
+  b.setAttribute('aria-label', title)
+  return b
+}
 
 const play = (media, track) => {
   if ((media.srcObject?.getTracks()[0] ?? null) === track) return
   media.srcObject = track ? new MediaStream([track]) : null
 }
 
-/** One person or one shared screen. */
+/** What we hear from one person. An ordinary audio element, with an amplifier only while it is set above 100 %. */
+class Sound {
+  #audio = Object.assign(new Audio(), {autoplay: true})
+  #volume = 1
+  #deaf = false
+  #sink = ''
+  #boost = null
+
+  set(track) {
+    if ((this.#audio.srcObject?.getTracks()[0] ?? null) === track) return
+    play(this.#audio, track)
+    this.#endBoost()
+    this.#apply()
+  }
+  setVolume(volume) {
+    this.#volume = volume
+    this.#apply()
+  }
+  setDeaf(deaf) {
+    this.#deaf = deaf
+    this.#apply()
+  }
+  setSink(id) {
+    this.#sink = id
+    const failed = err => {
+      console.warn('speaker', err)
+      if (id) this.setSink('')
+    }
+    this.#audio.setSinkId(id).catch(failed)
+    this.#boost?.context.setSinkId(id).catch(failed)
+  }
+  close() {
+    this.#endBoost()
+    this.#audio.srcObject = null
+  }
+
+  #endBoost() {
+    this.#boost?.context.close()
+    this.#boost = null
+  }
+  #apply() {
+    const loud = this.#volume > 1 && this.#audio.srcObject
+    if (!loud) this.#endBoost()
+    else {
+      if (!this.#boost) {
+        const context = new AudioContext()
+        const gain = context.createGain()
+        // Catches the peaks that would otherwise crackle.
+        const limiter = new DynamicsCompressorNode(context, {threshold: -3, knee: 3, ratio: 20, attack: 0.002, release: 0.1})
+        context.createMediaStreamSource(this.#audio.srcObject).connect(gain).connect(limiter).connect(context.destination)
+        this.#boost = {context, gain}
+        if (this.#sink) this.setSink(this.#sink)
+      }
+      this.#boost.gain.gain.value = this.#deaf ? 0 : this.#volume
+    }
+    this.#audio.volume = Math.min(1, this.#volume)
+    this.#audio.muted = this.#deaf || Boolean(loud)
+  }
+}
+
+const LEVELS = {fair: 'Lidt ustabil forbindelse', poor: 'Dårlig forbindelse'}
+
+/** One person or one shared screen. onHide(hidden) is called when the user hides a picture or shows it again. */
 export class Tile {
   memory = {}
-  #audio = null
+  hidden = false
+  #sound = null
   #volume = null
+  #volumeKey = ''
   #lastSound = -1000
+  #tools
 
-  constructor({key, self, screen, guest}, speaker) {
+  constructor({key, self, screen, guest}, {speaker, deaf, onHide}) {
     this.el = el('div', `tile ${self ? 'self' : guest ? 'guest' : 'peer'} ${screen ? 'screen' : 'person'}`)
     this.el.dataset.key = key
     this.video = Object.assign(el('video'), {autoplay: true, muted: true, playsInline: true})
     this.avatar = el('div', 'avatar')
     this.label = el('div', 'label')
     this.name = el('span')
-    this.icon = el('i')
+    this.icon = el('i', 'mic-off')
     this.icon.innerHTML = icons.micOff
-    this.label.append(this.icon, this.name)
+    this.signal = el('i', 'signal')
+    this.signal.innerHTML = icons.signal
+    this.signal.hidden = true
+    this.label.append(this.icon, this.name, this.signal)
     this.extras = el('div', 'extras')
     this.stats = el('span', 'stats')
     this.extras.append(this.stats)
     if (!self && !guest) {
-      this.#audio = Object.assign(new Audio(), {autoplay: true})
-      this.#volume = Object.assign(el('input'), {type: 'range', min: 0, max: 100, value: 100, title: 'Lydstyrke'})
+      this.#sound = new Sound()
+      this.#volume = Object.assign(el('input'), {type: 'range', min: 0, max: 200, step: 5, value: 100})
       this.#volume.setAttribute('aria-label', 'Lydstyrke')
-      this.#volume.oninput = () => (this.#audio.volume = this.#volume.value / 100)
+      this.#volume.oninput = () => this.#setVolume(Number(this.#volume.value), true)
+      this.#volume.ondblclick = () => this.#setVolume(100, true)
       this.extras.append(this.#volume)
       this.setSpeaker(speaker)
+      this.setDeaf(deaf)
     }
-    const full = Object.assign(el('button'), {type: 'button', textContent: 'Fuld skærm'})
-    full.onclick = () => (document.fullscreenElement ? document.exitFullscreen() : this.el.requestFullscreen())
-    this.extras.append(full)
-    this.el.ondblclick = e => !e.target.closest('.extras') && full.click()
+    const full = button('full', 'Fuld skærm', () => (document.fullscreenElement ? document.exitFullscreen() : this.el.requestFullscreen()))
+    const pop = button('popOut', 'Vis i sit eget lille vindue', () =>
+      (document.pictureInPictureElement === this.video ? document.exitPictureInPicture() : this.video.requestPictureInPicture()).catch(err => console.warn('window', err)))
+    this.#tools = [pop, full]
+    this.extras.append(pop, full)
+    if (!self && !guest) {
+      this.hide = button('eyeOff', '', () => {
+        this.hidden = !this.hidden
+        onHide(this.hidden)
+      })
+      full.before(this.hide)
+    }
+    this.el.ondblclick = e => !e.target.closest('.extras') && !this.video.hidden && full.click()
     this.el.append(this.video, this.avatar, this.label, this.extras)
   }
 
-  update({name, person, muted, video, audio = null, screen, status}) {
-    this.name.textContent = status ? `${name} · ${status}` : name
-    this.icon.hidden = !muted
-    if (person) setAvatar(this.avatar, person)
-    this.avatar.hidden = Boolean(video) || Boolean(screen)
-    this.video.hidden = !video
-    play(this.video, video ?? null)
-    if (this.#audio) {
-      play(this.#audio, audio)
-      this.#volume.hidden = !audio
+  update({name, person, muted, deaf, video, audio = null, screen, status}) {
+    const shown = video && !this.hidden ? video : null
+    this.name.textContent = status ? `${name} · ${status}` : video && this.hidden ? `${name} · Skjult` : name
+    this.icon.hidden = !muted && !deaf
+    const icon = deaf ? 'headphonesOff' : 'micOff'
+    if (this.icon.dataset.icon !== icon) {
+      this.icon.dataset.icon = icon
+      this.icon.innerHTML = icons[icon]
     }
+    if (person) setAvatar(this.avatar, person)
+    this.avatar.hidden = Boolean(shown) || Boolean(screen)
+    this.video.hidden = !shown
+    play(this.video, shown)
+    for (const tool of this.#tools) tool.hidden = !shown
+    if (this.hide) {
+      const look = this.hidden ? 'eye' : 'eyeOff'
+      this.hide.hidden = !video
+      if (this.hide.dataset.look !== look) {
+        this.hide.dataset.look = look
+        this.hide.innerHTML = icons[look]
+        this.hide.title = this.hidden ? 'Vis igen' : 'Skjul, og spar på forbindelsen'
+        this.hide.setAttribute('aria-label', this.hide.title)
+      }
+    }
+    if (!this.#sound) return
+    this.#sound.set(audio)
+    this.#volume.hidden = !audio
+    const key = person?.key || this.el.dataset.key
+    const volumeKey = screen ? `screen/${key}` : key
+    if (this.#volumeKey === volumeKey) return
+    this.#volumeKey = volumeKey
+    this.#setVolume(prefs.volumes[volumeKey] ?? 100)
+  }
+
+  #setVolume(percent, save) {
+    this.#volume.value = String(percent)
+    this.#volume.title = `Lydstyrke ${percent} %`
+    this.#sound.setVolume(percent / 100)
+    if (!save || !/[0-9a-f]{64}/.test(this.#volumeKey)) return
+    const {[this.#volumeKey]: _old, ...volumes} = prefs.volumes
+    savePrefs({volumes: percent === 100 ? volumes : {...volumes, [this.#volumeKey]: percent}})
   }
 
   /** Moving an element pauses its video, so start it again. */
@@ -63,10 +177,10 @@ export class Tile {
   }
 
   setSpeaker(id) {
-    this.#audio?.setSinkId(id).catch(err => {
-      console.warn('speaker', err)
-      if (id) this.setSpeaker('')
-    })
+    this.#sound?.setSink(id)
+  }
+  setDeaf(deaf) {
+    this.#sound?.setDeaf(deaf)
   }
 
   /** The ring stays on briefly after a sound, so it doesn't flicker between words. */
@@ -79,8 +193,16 @@ export class Tile {
     this.stats.textContent = text
   }
 
+  /** Shows a warning when the direct connection to this person is bad. */
+  setLink({ping, loss, level}) {
+    this.signal.hidden = level === 'good'
+    this.signal.className = `signal ${level}`
+    this.signal.title = `${LEVELS[level] ?? ''}: ${ping ?? '?'} ms, ${String(loss).replace('.', ',')} % tabt`
+  }
+
   remove() {
-    if (this.#audio) this.#audio.srcObject = null
+    this.#sound?.close()
+    if (document.pictureInPictureElement === this.video) document.exitPictureInPicture().catch(() => {})
     this.video.srcObject = null
     this.el.remove()
   }

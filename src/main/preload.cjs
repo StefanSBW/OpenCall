@@ -1,4 +1,4 @@
-const {contextBridge, ipcRenderer, webUtils} = require('electron')
+const {contextBridge, ipcRenderer, webFrame, webUtils} = require('electron')
 
 const on = channel => handler => ipcRenderer.on(channel, (_event, value) => handler(value))
 
@@ -31,7 +31,13 @@ contextBridge.exposeInMainWorld('desktop', {
     chooseFolder: call('shares:chooseFolder')
   },
   backup: {status: call('backup:status'), choose: call('backup:choose'), write: call('backup:write')},
+  hotkeys: {set: call('hotkeys:set'), capture: call('hotkeys:capture'), cancel: call('hotkeys:cancel')},
+  onHotkey: on('hotkey'),
+  watch: {start: call('watch:start'), browser: call('watch:browser'), folder: call('watch:folder'), open: call('watch:open')},
+  onWatchMessage: on('watch:message'),
+  onWatchStatus: on('watch:status'),
   setBackground: change => ipcRenderer.invoke('background:set', change),
+  zoom: percent => webFrame.setZoomFactor(percent / 100),
   notify: notice => ipcRenderer.invoke('notify', notice),
   onOpenTalk: on('talk:open'),
   onHidden: on('window:hidden'),
