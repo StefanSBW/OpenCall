@@ -1,10 +1,11 @@
-// Runs three real copies of OpenCall in one call, with fake cameras and microphones and a local relay.
+// Runs three real copies of OpenCall that become contacts, write and call each other, with fake cameras and microphones and a local relay.
 import assert from 'node:assert/strict'
 import {mkdtemp, mkdir, writeFile} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {_electron} from 'playwright-core'
+import {addEachOther, createProfile} from './helpers.mjs'
 import {startRelay} from './relay.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url)).replace(/[\\/]$/, '')
@@ -31,8 +32,8 @@ const voice = join(await mkdtemp(join(tmpdir(), 'opencall-')), 'voice.wav')
 }
 const apps = []
 
-const launch = async name => {
-  const profile = await mkdtemp(join(tmpdir(), 'opencall-'))
+const launch = async (name, folder) => {
+  const profile = folder ?? (await mkdtemp(join(tmpdir(), 'opencall-')))
   const app = await _electron.launch({
     args: [root, `--user-data-dir=${profile}`, '--no-sandbox', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--disable-gpu', `--use-file-for-fake-audio-capture=${voice}`],
     env: {...process.env, OPENCALL_RELAYS: relay.url, NODE_OPTIONS: ''}
@@ -42,10 +43,14 @@ const launch = async name => {
   page.problems = []
   page.on('console', m => ['error', 'warning'].includes(m.type()) && page.problems.push(m.text()))
   page.on('pageerror', e => page.problems.push(String(e)))
-  await page.waitForSelector('#name')
-  await page.fill('#name', name)
   apps.push(app)
-  return {app, page, name}
+  if (!folder) {
+    await page.waitForSelector('#welcome-name')
+    if (name === 'Anna') await shot(page, '0-welcome')
+    await createProfile(page, name)
+  }
+  await page.waitForSelector('#app:not([hidden])')
+  return {app, page, name, profile}
 }
 
 const until = async (what, check, ms = 30000) => {
@@ -69,22 +74,90 @@ try {
   const people = [anna, bo, carl]
   await shot(anna.page, '1-home')
 
-  await anna.page.fill('#code', 'abc')
-  await anna.page.click('#join')
-  assert.ok(await anna.page.isVisible('#join-error'))
-  await anna.page.click('#new-code')
-  const code = await anna.page.inputValue('#code')
-  await anna.page.click('#join')
-  await until('Anna waits alone', () => anna.page.isVisible('#waiting'))
-  await until('the relay is connected', async () => (await anna.page.textContent('#relay-status')).startsWith('Klar'))
-  await shot(anna.page, '2-waiting')
+  // ---------- Contacts and chat ----------
+  await anna.page.click('#add-contact')
+  await anna.page.fill('#their-code', 'npub1forkert')
+  await anna.page.click('#add')
+  assert.ok(await anna.page.isVisible('#add-error'))
+  await shot(anna.page, '1-add')
+  await anna.page.click('#adder [data-close]')
+  await addEachOther(anna, bo)
+  console.log('ok   Anna and Bo are contacts')
+  await until('Anna sees that Bo is online', async () => (await count(anna.page, '.contact .online')) === 1)
+  const row = (p, other) => p.page.locator('button.contact', {hasText: other.name})
+  const status = async (p, text) => p.page.locator('.message.mine', {hasText: text}).locator('small').textContent({timeout: 1000})
+  const say = async (p, other, text) => {
+    await row(p, other).click()
+    await p.page.fill('#text', text)
+    await p.page.press('#text', 'Enter')
+  }
+  await say(anna, bo, 'Hej Bo! Skal vi se film? https://example.com/film. <b>ikke fed</b>')
+  await until('Bo gets the message', () => row(bo, anna).locator('small', {hasText: 'Skal vi se film'}).first().isVisible())
+  await row(bo, anna).click()
+  await until('a message is only text and links', async () => (await bo.page.innerHTML('.message p')).includes('&lt;b&gt;') && (await bo.page.getAttribute('.message a', 'href')) === 'https://example.com/film')
+  await until('Anna sees that it was delivered', async () => (await status(anna, 'Skal vi se film')).includes('Leveret'))
+  await say(bo, anna, 'Ja! Giv mig 5 minutter')
+  await until('Anna gets the answer', async () => (await count(anna.page, '.message.theirs')) === 1)
+
+  await bo.app.close()
+  await until('Anna sees that Bo left', async () => (await anna.page.textContent('#talk-status')) === 'Offline')
+  await say(anna, bo, 'Skriv når du er tilbage')
+  await until('it is sent but not delivered', async () => (await status(anna, 'Skriv når du er tilbage')).includes('Sendt'))
+  Object.assign(bo, await launch('Bo', bo.profile))
+  await until('Bo keeps the profile and gets what was written meanwhile', () => row(bo, anna).locator('small', {hasText: 'Skriv når du er tilbage'}).first().isVisible())
+  await row(bo, anna).click()
+  await until('Bo still has the old messages', async () => (await count(bo.page, '.message')) === 3)
+  await until('now it is delivered', async () => (await status(anna, 'Skriv når du er tilbage')).includes('Leveret'))
+  await addEachOther(anna, carl)
+
+  // ---------- Calling contacts ----------
+  const inCall = async p => (await count(p.page, 'body.calling')) === 1
+  await row(anna, bo).click()
+  await anna.page.click('#ring')
+  await bo.page.waitForSelector('#incoming[open]')
+  await until('Anna sees that it rings', () => anna.page.locator('.tile.guest', {hasText: 'Ringer'}).isVisible())
+  await shot(anna.page, '2-ringing')
+  await shot(bo.page, '2-incoming')
+  await bo.page.click('#decline')
+  await until('a no ends the call', async () => !(await inCall(anna)))
+
+  await anna.page.click('#ring')
+  await bo.page.waitForSelector('#incoming[open]')
+  await anna.page.click('#leave')
+  await until('it stops ringing when Anna hangs up', async () => !(await bo.page.isVisible('#incoming')))
+  await until('Bo sees a missed call', () => bo.page.locator('.event.missed').isVisible())
+  await shot(bo.page, '2-chat')
+
+  await anna.page.click('#ring')
+  await bo.page.click('#answer')
+  const others = async p => count(p.page, '.peer.person')
+  await until('Anna and Bo are in a call', async () => (await others(anna)) === 1 && (await others(bo)) === 1 && !(await count(anna.page, '.guest')))
+  await until('a call between contacts shows no room code', async () => !(await anna.page.isVisible('#waiting')))
+  await bo.page.click('#leave')
+  await until('the call ends for Anna too', async () => !(await inCall(anna)), 20000)
+  await until('the call is noted in the chat', () => anna.page.locator('.event.call').isVisible())
+
+  if (process.platform === 'win32') {
+    const window = act => bo.app.evaluate(({BrowserWindow}, act) => {
+      const [w] = BrowserWindow.getAllWindows()
+      if (act === 'close') w.close()
+      return w.isVisible()
+    }, act)
+    await window('close')
+    await until('closing the window only hides it', async () => (await window()) === false)
+    await anna.page.click('#ring')
+    await until('a call brings the window back', () => window())
+    await bo.page.click('#decline')
+    await until('that call is over', async () => !(await inCall(anna)))
+  }
 
   const started = Date.now()
-  for (const p of [bo, carl]) {
-    await p.page.fill('#code', code)
-    await p.page.click('#join')
-  }
-  for (const p of people) await until(`${p.name} sees two others`, async () => (await count(p.page, '.peer.person')) === 2)
+  await anna.page.click('#new-call')
+  for (const name of ['Bo', 'Carl']) await anna.page.locator('#invitees label', {hasText: name}).locator('input').check()
+  await shot(anna.page, '2-new-call')
+  await anna.page.click('#invite-ring')
+  for (const p of [bo, carl]) await p.page.click('#answer')
+  for (const p of people) await until(`${p.name} sees two others`, async () => (await others(p)) === 2)
   console.log('     connected in', Date.now() - started, 'ms')
   for (const p of people) {
     // The fake microphones beep at different moments, so collect who has been heard.
@@ -131,17 +204,46 @@ try {
   await bo.page.click('#toggle-screen')
   await until('the screen goes away when Bo stops', async () => (await count(anna.page, '.tile.screen')) === 0)
 
+  await anna.page.keyboard.press('c')
+  await anna.page.waitForSelector('#home', {state: 'visible'})
+  if (await anna.page.isVisible('#back')) await anna.page.click('#back')
+  await say(anna, bo, 'Kan du skrue op?')
+  await until('the chat works during a call', async () => (await status(anna, 'Kan du skrue op?')).includes('Leveret'))
+  assert.equal(await bo.page.textContent('#toggle-panel .badge'), '1')
+  await shot(anna.page, '6-panel')
+  await anna.page.click('#toggle-panel')
+
+  // Carl leaves, and Anna fetches him back into the same call.
   await carl.page.click('#leave')
-  await until('Carl is gone for Anna', async () => (await count(anna.page, '.peer.person')) === 1, 8000)
-  await carl.page.waitForSelector('#join')
-  assert.equal(await carl.page.inputValue('#code'), code)
-  await carl.page.click('#join')
-  await until('Carl can come back', async () => (await count(anna.page, '.peer.person')) === 2)
+  await until('Carl is gone for Anna', async () => (await others(anna)) === 1, 8000)
+  await anna.page.click('#invite')
+  assert.equal(await count(anna.page, '#invitees label'), 1)
+  await anna.page.locator('#invitees input').check()
+  await anna.page.click('#invite-ring')
+  await carl.page.click('#answer')
+  await until('Carl can come back', async () => (await others(anna)) === 2 && (await others(carl)) === 2)
   await until('Carl is heard again', () => anna.page.locator('.peer.person.speaking', {hasText: 'Carl'}).isVisible())
 
   // On Windows, app.process() can be a wrapper, so ask the program itself which process it is.
   process.kill(await bo.app.evaluate(() => process.pid), 'SIGKILL')
   await until('Bo disappears after a crash', async () => (await count(anna.page, '.peer.person')) === 1, 40000)
+
+  // ---------- Room codes still work for people who aren't contacts ----------
+  for (const p of [anna, carl]) await p.page.click('#leave')
+  await anna.page.click('#open-room')
+  await anna.page.fill('#code', 'abc')
+  await anna.page.click('#join')
+  assert.ok(await anna.page.isVisible('#join-error'))
+  await anna.page.click('#new-code')
+  const code = await anna.page.inputValue('#code')
+  await anna.page.click('#join')
+  await until('Anna waits alone', () => anna.page.isVisible('#waiting'))
+  await until('the relay is connected', async () => (await anna.page.textContent('#relay-status')).startsWith('Klar'))
+  await shot(anna.page, '7-room')
+  await carl.page.click('#open-room')
+  await carl.page.fill('#code', code)
+  await carl.page.click('#join')
+  await until('Anna and Carl meet in the room', async () => (await others(anna)) === 1 && (await others(carl)) === 1)
 
   relay.close()
   await new Promise(r => setTimeout(r, 3000))
@@ -150,8 +252,8 @@ try {
 
   assert.ok(relay.events.length > 0)
   const traffic = JSON.stringify(relay.events)
-  for (const secret of [code, 'candidate:', 'a=fingerprint', 'Anna']) assert.ok(!traffic.includes(secret), `relay saw ${secret}`)
-  console.log('ok   the relay never saw the code, names or addresses')
+  for (const secret of [code, 'candidate:', 'a=fingerprint', 'Anna', 'Skal vi se film']) assert.ok(!traffic.includes(secret), `relay saw ${secret}`)
+  console.log('ok   the relay never saw the code, names, messages or addresses')
   for (const p of [anna, carl]) console.log(`     ${p.name}'s warnings:`, [...new Set(p.page.problems)].slice(0, 6))
   console.log('PASS')
 } catch (err) {

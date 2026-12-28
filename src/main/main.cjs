@@ -1,7 +1,9 @@
-const {app, BrowserWindow, Menu, desktopCapturer, ipcMain, nativeTheme, net, powerSaveBlocker, protocol, session} = require('electron')
+const {app, BrowserWindow, Menu, Notification, desktopCapturer, ipcMain, nativeTheme, net, powerMonitor, powerSaveBlocker, protocol, session, shell} = require('electron')
 const path = require('node:path')
 const os = require('node:os')
 const {pathToFileURL} = require('node:url')
+const {createBackground} = require('./background.cjs')
+const {loadProfile, saveProfile} = require('./profile.cjs')
 const {startUpdates} = require('./updates.cjs')
 
 const ORIGIN = 'app://opencall'
@@ -29,6 +31,9 @@ let pendingShare = null
 let blocker = null
 let updates = null
 let newVersion = null
+let background = null
+let quitting = false
+const notices = new Map() // keeps shown notifications alive, so clicking them works
 
 const fromApp = event => event.senderFrame?.url.startsWith(`${ORIGIN}/`)
 
@@ -53,13 +58,21 @@ const serveApp = async request => {
   return new Response(res.body, {status: res.status, headers})
 }
 
-const createWindow = () => {
+const showWindow = () => {
+  if (!win) return createWindow()
+  if (win.isMinimized()) win.restore()
+  win.show()
+  win.focus()
+}
+
+const createWindow = ({hidden = false} = {}) => {
   win = new BrowserWindow({
+    show: !hidden,
     width: 1180,
     height: 760,
     minWidth: 520,
     minHeight: 420,
-    backgroundColor: '#121416',
+    backgroundColor: '#131517',
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
@@ -70,16 +83,56 @@ const createWindow = () => {
       backgroundThrottling: false
     }
   })
-  win.webContents.setWindowOpenHandler(() => ({action: 'deny'}))
+  // Links in the chat open in the ordinary browser, never inside OpenCall.
+  win.webContents.setWindowOpenHandler(({url}) => {
+    if (/^https?:\/\//i.test(url)) shell.openExternal(url).catch(err => console.warn('link', err.message))
+    return {action: 'deny'}
+  })
   win.webContents.on('will-navigate', (event, url) => url !== `${ORIGIN}/` && event.preventDefault())
+  win.on('close', event => {
+    if (quitting || !background.staysOpen()) return
+    event.preventDefault()
+    win.webContents.send('window:hidden')
+    win.hide()
+    background.explainOnce()
+  })
+  win.on('focus', () => win.flashFrame(false))
   win.on('closed', () => (win = null))
   win.loadURL(`${ORIGIN}/`)
 }
 
-ipcMain.handle('env', event => (fromApp(event) ? {devRelays, ownAudioExcluded, version: app.getVersion(), newVersion} : null))
+ipcMain.handle('env', event => (fromApp(event) ? {devRelays, ownAudioExcluded, version: app.getVersion(), newVersion, background: background.settings()} : null))
 
 ipcMain.handle('update:install', event => {
   if (fromApp(event)) updates?.install()
+})
+
+ipcMain.handle('profile:load', event => (fromApp(event) ? loadProfile() : null))
+ipcMain.handle('profile:save', (event, profile) => {
+  if (fromApp(event)) return saveProfile(profile)
+})
+ipcMain.handle('background:set', (event, change) => {
+  if (fromApp(event)) return background.set(change)
+})
+
+/** Tells the user about a message or a call, unless they are already looking at OpenCall. */
+ipcMain.handle('notify', (event, {title, body, talk, call}) => {
+  if (!fromApp(event) || !win || win.isFocused()) return
+  // A call brings the window forward without taking the keyboard from what the user is doing.
+  if (call && !win.isVisible()) win.showInactive()
+  win.flashFrame(true)
+  if (!Notification.isSupported()) return
+  notices.get(talk)?.close()
+  const notice = new Notification({title: String(title).slice(0, 80), body: String(body).slice(0, 200), silent: Boolean(call)})
+  const forget = () => notices.get(talk) === notice && notices.delete(talk)
+  notice.on('click', () => {
+    forget()
+    showWindow()
+    win.webContents.send('talk:open', talk)
+  })
+  notice.on('close', forget)
+  notices.set(talk, notice)
+  notice.show()
 })
 
 ipcMain.handle('screen:list', async event => {
@@ -110,10 +163,9 @@ ipcMain.handle('call:active', (event, active) => {
 
 if (!app.requestSingleInstanceLock()) app.quit()
 else {
-  app.on('second-instance', () => {
-    if (win?.isMinimized()) win.restore()
-    win?.focus()
-  })
+  app.setAppUserModelId('app.opencall.desktop')
+  app.on('second-instance', () => app.isReady() && showWindow())
+  app.on('before-quit', () => (quitting = true))
 
   app.whenReady().then(() => {
     nativeTheme.themeSource = 'dark'
@@ -137,7 +189,9 @@ else {
       })
     })
 
-    createWindow()
+    background = createBackground({open: showWindow, icon: path.join(DIST, 'icon.png')})
+    createWindow({hidden: process.argv.includes('--hidden') && background.staysOpen()})
+    powerMonitor.on('resume', () => win?.webContents.send('computer:awake'))
     updates = startUpdates(version => {
       newVersion = version
       win?.webContents.send('update:ready', version)

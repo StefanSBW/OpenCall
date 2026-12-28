@@ -3,6 +3,21 @@ export const APP_ID = 'app.opencall.desktop/v1'
 // Public Nostr relays used at the same time to find the others. One working relay in common is enough.
 export const RELAY_COUNT = 10
 
+// Public Nostr relays that carry messages, presence and call requests between contacts. Everything is encrypted.
+// They also hold a message until the receiver is online again. One working relay in common is enough, so contacts
+// must share this list: only ever change a few at a time.
+export const MAILBOX_RELAYS = [
+  'wss://nos.lol',
+  'wss://relay.damus.io',
+  'wss://relay.primal.net',
+  'wss://nostr.mom',
+  'wss://offchain.pub',
+  'wss://relay.snort.social',
+  'wss://nostr-pub.wellorder.net',
+  'wss://relay.nostr.net'
+]
+export const KEEP_DAYS = 30 // how long the relays are asked to hold a message, and how long we keep trying
+
 // STUN only tells each computer its public address. No sound or video passes through these servers.
 // If a network blocks direct connections, add a TURN server here:
 //   {urls: 'turn:turn.example.com:3478', username: '…', credential: '…'}

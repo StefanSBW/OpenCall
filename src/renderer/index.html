@@ -6,42 +6,171 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<main id="home">
-  <form id="join-form" autocomplete="off">
+<main id="welcome" hidden>
+  <form id="welcome-form" autocomplete="off">
     <h1>OpenCall</h1>
-    <label for="name">Dit navn</label>
-    <input id="name" maxlength="40" required spellcheck="false">
-    <label for="code">Rumkode</label>
-    <div class="row">
-      <input id="code" class="code" placeholder="xxxx-xxxx-xxxx-xxxx" required spellcheck="false">
-      <button type="button" id="new-code" class="quiet">Ny kode</button>
+    <p id="welcome-text">Vælg, hvad dine kontakter skal se. Profilen gemmes kun på denne computer.</p>
+    <div class="who">
+      <button type="button" id="welcome-picture" class="picture" aria-label="Vælg billede"></button>
+      <div>
+        <label for="welcome-name">Dit navn</label>
+        <input id="welcome-name" maxlength="40" required spellcheck="false">
+      </div>
     </div>
-    <p class="hint">Alle med den samme kode havner i det samme opkald. I kan bruge den samme kode hver gang.</p>
-    <p id="join-error" class="error" role="alert" hidden></p>
-    <button type="submit" id="join" class="primary">Gå ind i rummet</button>
-    <button type="button" id="update" hidden></button>
-    <p id="version" class="hint"></p>
+    <button type="submit" id="create-profile" class="primary">Opret profil</button>
   </form>
 </main>
 
-<main id="call" hidden>
-  <div id="notice" role="status" hidden></div>
-  <section id="stage"></section>
-  <section id="tiles"></section>
-  <div id="waiting">
-    <h2>Venter på de andre</h2>
-    <p>Send dem rumkoden:</p>
-    <button id="copy-code" class="code-button" title="Kopiér rumkoden"></button>
-    <p id="relay-status" class="hint"></p>
+<div id="app" hidden>
+  <main id="call" hidden>
+    <section id="stage"></section>
+    <section id="tiles"></section>
+    <div id="waiting">
+      <h2>Venter på de andre</h2>
+      <p>Send dem rumkoden:</p>
+      <button id="copy-code" class="code-button" title="Kopiér rumkoden"></button>
+      <p id="relay-status" class="hint"></p>
+    </div>
+    <nav id="controls" aria-label="Opkald">
+      <button id="toggle-mic" title="Mikrofon (M)"></button>
+      <button id="toggle-cam" title="Kamera (V)"></button>
+      <button id="toggle-screen" title="Del skærm (S)"></button>
+      <button id="invite" title="Ring en kontakt op" aria-label="Ring en kontakt op"></button>
+      <button id="toggle-panel" title="Chat (C)" aria-label="Chat"><span class="badge" hidden></span></button>
+      <button id="call-settings" title="Lyd og billede" aria-label="Lyd og billede"></button>
+      <button id="leave" class="danger" title="Forlad opkaldet" aria-label="Forlad opkaldet"></button>
+    </nav>
+  </main>
+
+  <div id="home">
+    <div id="home-inner">
+      <aside id="people">
+        <header>
+          <button id="me" title="Din profil">
+            <span class="avatar"></span>
+            <span class="lines"><b></b><small id="connection"></small></span>
+          </button>
+          <button id="open-settings" class="icon" title="Indstillinger" aria-label="Indstillinger"></button>
+        </header>
+        <button type="button" id="update" class="primary" hidden></button>
+        <div id="contacts"></div>
+        <footer>
+          <button id="add-contact" class="wide"></button>
+          <button id="new-call" class="wide"></button>
+          <button id="open-room" class="wide"></button>
+        </footer>
+      </aside>
+
+      <section id="talk">
+        <div id="no-talk">
+          <h2></h2>
+          <p></p>
+          <button id="own-code" class="primary">Kopiér din kontaktkode</button>
+        </div>
+        <header id="talk-head">
+          <button id="back" class="icon" title="Tilbage" aria-label="Tilbage til kontakter"></button>
+          <span class="avatar"></span>
+          <span class="lines"><b id="talk-name"></b><small id="talk-status"></small></span>
+          <button id="ring-video" class="icon" title="Videoopkald" aria-label="Videoopkald"></button>
+          <button id="ring" class="icon" title="Ring op" aria-label="Ring op"></button>
+          <button id="talk-more" class="icon" title="Fjern kontakt" aria-label="Fjern kontakt"></button>
+        </header>
+        <div id="messages" role="log" tabindex="0"></div>
+        <form id="composer">
+          <textarea id="text" rows="1" maxlength="4000"></textarea>
+          <button type="submit" id="send" class="icon" title="Send" aria-label="Send"></button>
+        </form>
+      </section>
+    </div>
   </div>
-  <nav id="controls">
-    <button id="toggle-mic" title="Mikrofon (M)"></button>
-    <button id="toggle-cam" title="Kamera (V)"></button>
-    <button id="toggle-screen" title="Del skærm (S)"></button>
-    <button id="open-settings" title="Indstillinger"></button>
-    <button id="leave" class="danger" title="Forlad opkaldet"></button>
-  </nav>
-</main>
+</div>
+
+<div id="notice" role="status" popover="manual"></div>
+
+<dialog id="incoming" aria-labelledby="incoming-name">
+  <span class="avatar"></span>
+  <h2 id="incoming-name"></h2>
+  <p id="incoming-text" class="hint"></p>
+  <div class="answers">
+    <button type="button" id="decline" class="danger">Afvis</button>
+    <button type="button" id="answer-video">Svar med video</button>
+    <button type="button" id="answer" class="primary">Svar</button>
+  </div>
+</dialog>
+
+<dialog id="adder">
+  <form id="add-form" autocomplete="off">
+    <h2>Tilføj kontakt</h2>
+    <p>I skal bare bruge den ene af jeres koder. Send din, eller indsæt den, du har fået.</p>
+    <button type="button" id="copy-own" class="primary">Kopiér din kontaktkode</button>
+    <label for="their-code">Kode fra en ven</label>
+    <input id="their-code" class="code" placeholder="npub1…" spellcheck="false">
+    <p id="add-error" class="error" role="alert" hidden></p>
+    <div class="actions">
+      <button type="button" class="quiet" data-close>Luk</button>
+      <button type="submit" id="add">Send anmodning</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="profile">
+  <form id="profile-form" autocomplete="off">
+    <h2>Din profil</h2>
+    <div class="who">
+      <button type="button" id="profile-picture" class="picture" aria-label="Vælg billede"></button>
+      <div>
+        <label for="profile-name">Navn</label>
+        <input id="profile-name" maxlength="40" required spellcheck="false">
+      </div>
+    </div>
+    <button type="button" id="drop-picture" class="link">Fjern billede</button>
+    <label for="profile-code">Din kontaktkode</label>
+    <div class="row">
+      <input id="profile-code" class="code" readonly>
+      <button type="button" id="profile-copy">Kopiér</button>
+    </div>
+    <p class="hint">Alle med koden kan bede om at blive din kontakt, men du skal selv sige ja. Profilen findes kun på denne computer og kan ikke hentes tilbage, hvis computeren går tabt.</p>
+    <div class="actions">
+      <button type="button" class="quiet" data-close>Annuller</button>
+      <button type="submit" class="primary">Gem</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="inviter">
+  <h2></h2>
+  <div id="invitees"></div>
+  <div class="actions">
+    <button type="button" class="quiet" data-close>Annuller</button>
+    <button type="button" id="invite-ring" class="primary" disabled>Ring op</button>
+  </div>
+</dialog>
+
+<dialog id="room">
+  <form id="join-form" autocomplete="off">
+    <h2>Mød andre med en rumkode</h2>
+    <p>Alle med den samme kode havner i det samme opkald. De behøver ikke at være dine kontakter.</p>
+    <label for="code">Rumkode</label>
+    <div class="row">
+      <input id="code" class="code" placeholder="xxxx-xxxx-xxxx-xxxx" required spellcheck="false">
+      <button type="button" id="new-code">Ny kode</button>
+    </div>
+    <p id="join-error" class="error" role="alert" hidden></p>
+    <div class="actions">
+      <button type="button" class="quiet" data-close>Annuller</button>
+      <button type="submit" id="join" class="primary">Gå ind i rummet</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="remover">
+  <h2></h2>
+  <p>Jeres samtale slettes også på denne computer.</p>
+  <div class="actions">
+    <button type="button" class="quiet" data-close>Annuller</button>
+    <button type="button" id="remove" class="danger">Fjern kontakt</button>
+  </div>
+</dialog>
 
 <dialog id="picker">
   <h2>Hvad vil du dele?</h2>
@@ -66,10 +195,15 @@
   <label for="set-speaker">Højttaler</label><select id="set-speaker"></select>
   <label class="check"><input type="checkbox" id="set-noise"> <span>Støjreduktion og automatisk lydstyrke</span></label>
   <p class="hint">Slå det fra, hvis du har en god mikrofon i et stille rum. Så lyder stemmen mere naturlig.</p>
-  <label>Rumkode</label>
-  <button type="button" id="settings-code" class="code-button" title="Kopiér rumkoden"></button>
+  <div id="background" hidden>
+    <label class="check"><input type="checkbox" id="set-stay"> <span>Kør videre ved uret, når vinduet lukkes</span></label>
+    <label class="check"><input type="checkbox" id="set-start"> <span>Start sammen med Windows</span></label>
+    <p class="hint">Dine kontakter kan kun ringe til dig, når OpenCall kører.</p>
+  </div>
+  <p id="version" class="hint"></p>
   <div class="actions"><button type="button" class="primary" data-close>Færdig</button></div>
 </dialog>
+<input type="file" id="picture-file" accept="image/*" hidden>
 <script type="module" src="app.js"></script>
 </body>
 </html>

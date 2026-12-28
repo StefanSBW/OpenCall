@@ -15,3 +15,4 @@ await build({
   legalComments: 'linked'
 })
 for (const f of ['index.html', 'style.css']) await cp(path(`src/renderer/${f}`), path(`dist/${f}`))
+await cp(path('build/icon.png'), path('dist/icon.png'))
