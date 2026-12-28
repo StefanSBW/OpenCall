@@ -5,6 +5,11 @@ import {cleanName, cleanPicture} from './people.js'
 import {roomIdFor} from './room-code.js'
 import {cleanDemand, splitUpload} from './upload.js'
 
+/** Drops the connections to the public relays that find people. The ones in use are made again. */
+export const renewRelays = () => {
+  for (const socket of Object.values(getRelaySockets())) socket?.close()
+}
+
 const cleanState = raw => ({
   name: cleanName(raw?.name) || 'Ukendt',
   picture: cleanPicture(raw?.picture),

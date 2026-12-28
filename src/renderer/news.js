@@ -4,6 +4,13 @@
  */
 export const NEWS = [
   {
+    version: '0.7.0',
+    items: [
+      ['Beskeder gennem Tor', 'Serverne, der bærer jeres beskeder, kan ikke længere se din IP-adresse. Beskederne er lidt længere undervejs. Lyd, billede og filer går stadig direkte.'],
+      ['Du bestemmer', 'Kan Tor ikke forbinde på dit netværk, siger OpenCall til. Det kan slås fra under Indstillinger og Privatliv.']
+    ]
+  },
+  {
     version: '0.6.0',
     items: [
       ['Grupper', 'Saml jer i en fast gruppe med fælles chat. Gruppen har sit eget opkald, som I kan hoppe ind og ud af. Der kan være fem i et opkald.'],

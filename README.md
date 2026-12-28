@@ -35,7 +35,8 @@ Udvidelsen læser kun, hvilken film der er åben, og hvor langt den er, og kan k
 ## Sådan hænger det sammen
 
 - **Profilen** er en hemmelig nøgle i `%APPDATA%/OpenCall/profile.json`. Windows krypterer den til den bruger, der er logget ind, så en kopi af filen ikke kan bruges på en anden computer. Kontaktkoden er den tilhørende offentlige nøgle. Går computeren tabt, skal man bruge sin sikkerhedskopi eller oprette en ny profil.
-- **Beskeder, online-status og opkaldsanmodninger** går krypteret gennem flere gratis Nostr-servere på én gang, ikke direkte. Kun modtageren kan læse dem. Serverne kan se IP-adresser, og hvilken nøgle der modtager noget, men ikke indholdet eller hvem der sendte det.
+- **Beskeder, online-status og opkaldsanmodninger** går krypteret gennem flere gratis Nostr-servere på én gang, ikke direkte. Kun modtageren kan læse dem. Serverne kan se, hvilken nøgle der modtager noget, men ikke indholdet eller hvem der sendte det.
+- **Tor:** Al trafik til Nostr-serverne går gennem Tor, både beskeder og det at finde hinanden i et opkald, så serverne ikke kan se IP-adresser. Tor følger med programmet og startes af det. Kan Tor ikke forbinde, bliver intet sendt udenom. Programmet siger til, og Tor kan slås fra under Indstillinger og Privatliv. Lyd, billede og filer går direkte, og opdateringer hentes direkte fra GitHub.
 - **Grupper** har ingen ejer og ligger ikke på en server. Hver besked sendes til hvert medlem for sig sammen med gruppens navn og medlemmer, og alle medlemmer kan tilføje og fjerne andre. Der kan være 10 i en gruppe.
 - **Er modtageren offline,** bliver serverne bedt om at gemme beskeden i 30 dage. Det er de ikke forpligtet til, så afsenderens program sender den igen, indtil modtagerens program har bekræftet den.
 - **Samtalerne** ligger krypteret (AES-256) i programmets mappe på hver computer, med en nøgle lavet ud fra profilens hemmelige nøgle. Tidspunkter og kontaktkoder ligger ukrypteret. Det beskytter en stjålet disk eller en kopi af mappen, men ikke mod en, der sidder ved computeren med din Windows-bruger åben.
@@ -48,7 +49,7 @@ Udvidelsen læser kun, hvilken film der er åben, og hvor langt den er, og kan k
 - **Støjfjernelse** sker på computeren med RNNoise. Lyden går urørt igennem, når den og de andre lydindstillinger er slået fra.
 - **Genveje** som tryk for at tale virker også, når et andet program er forrest. Windows bliver kun bedt om at fortælle om taster, mens et opkald er i gang, og kun de valgte genveje bruges til noget.
 - **Begrænsning:** Nogle netværk blokerer direkte forbindelser. Så skal der en TURN-server til, som tilføjes i `src/renderer/config.js`.
-- **Privatliv:** Deltagerne i et rum kan se hinandens IP-adresser. Det følger af at forbinde direkte.
+- **Privatliv:** Deltagerne i et rum kan se hinandens IP-adresser, og det kan kontakter også, når de henter billeder og filer fra hinanden. Det følger af at forbinde direkte. For at finde sin egen adresse spørger programmet en STUN-server hos Cloudflare eller Google, som dermed også ser den.
 
 ## Kvalitet
 
@@ -84,11 +85,14 @@ Kræver Node.js 22 eller nyere.
     npm run test:watch     # se sammen, med udvidelsen i en browser mod efterlignede tjenester
     npm run test:files     # billeder, delte filer, kryptering og sikkerhedskopi
     npm run test:settings  # indstillinger, opdateringer og nyheder
+    npm run test:tor       # intet går uden om Tor (med en efterligning af Tor)
     npm run test:screen    # deler en rigtig skærm
     npm run test:quality   # måler opløsning, bitrate og stereolyd (kræver Chrome)
     node test/youtube.mjs  # et rigtigt klip fra YouTube (kræver internet)
     node test/upgrade.mjs  # fra en ældre version til denne, se filen
-    npm run dist           # bygger installationsfilen i release/
+    npm run dist           # henter Tor og bygger installationsfilen i release/
+
+`npm start` bruger kun Tor, hvis `OPENCALL_TOR` peger på programmet, for eksempel `OPENCALL_TOR=/usr/sbin/tor npm start`. Tor-versionen står i `scripts/tor.mjs` og skal hæves med jævne mellemrum, da den kun opdateres sammen med OpenCall.
 
 ## Filer
 
@@ -101,4 +105,5 @@ Kræver Node.js 22 eller nyere.
 - `src/renderer/watch.js` holder afspilningen ens, `players.js` er de tre slags afspillere, og `sites.js` er listen over tjenester. `src/main/bridge.cjs` er forbindelsen til browseren, og `extension/` er udvidelsen.
 - `src/renderer/files.js` og `transfer.js` er billeder og delte filer. `vault.js` og `db.js` er krypteringen på computeren og sikkerhedskopien.
 - `src/renderer/mailbox.js` og `envelope.js` er forbindelsen til serverne og krypteringen.
+- `src/main/tor.cjs` kører Tor og sender forbindelserne til serverne gennem det.
 - `src/renderer/app.js` binder det hele sammen. `call.js`, `talk.js`, `tile.js` og `settings.js` er brugerfladen.

@@ -3,6 +3,7 @@ import {KEPT, LIVE, seal, unseal} from './envelope.js'
 
 const PING_MS = 45_000
 const PONG_MS = 15_000
+const CONNECT_MS = 30_000 // Tor may have to find a new route first
 const OK_MS = 10_000
 const COPIES = 2 // a single relay may forget what it has promised to hold
 const AGAIN_MS = 15_000
@@ -53,7 +54,7 @@ class Relay {
     }
     this.#ws = ws
     // Also covers a server that never answers the connection attempt.
-    this.#pong = setTimeout(() => this.#lost(), PONG_MS)
+    this.#pong = setTimeout(() => this.#lost(), CONNECT_MS)
     ws.onopen = () => {
       clearTimeout(this.#pong)
       this.#pong = null

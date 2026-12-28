@@ -28,7 +28,11 @@ const timed = async (what, wait) => {
   console.log(`${what}: ${Date.now() - started} ms`)
 }
 try {
-  await anna.page.waitForTimeout(6000)
+  for (const p of people) {
+    await timed(`${p.name} is online through Tor`, () => p.page.waitForSelector('#connection.on', {timeout: 120000}))
+    if (!(await servers(p)).includes('gennem Tor')) throw new Error('Tor is not used')
+  }
+  await anna.page.waitForTimeout(15000)
   console.log('Anna:', await servers(anna))
   await timed('Became contacts', () => addEachOther(anna, bo))
   await anna.page.locator('button.contact').click()
