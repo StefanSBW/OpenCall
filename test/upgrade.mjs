@@ -41,6 +41,7 @@ await withApps(async ({launch}) => {
   await anna.page.selectOption('#set-days', '90')
   await anna.app.evaluate(({dialog}, file) => (dialog.showSaveDialog = async () => ({canceled: false, filePath: file})), saved)
   await anna.page.click('#open-backup')
+  await anna.page.waitForSelector('#backup[open]') // the key is made and saved first
   const key = await anna.page.inputValue('#recovery-key')
   await anna.page.click('#save-backup')
   await until('and saved a backup', async () => (await anna.page.textContent('#backup-status')).includes('Senest gemt'))
