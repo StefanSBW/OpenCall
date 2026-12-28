@@ -1,0 +1,46 @@
+name: Windows
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run dist
+      - name: Gem installationsfilen
+        uses: actions/upload-artifact@v5
+        with:
+          name: OpenCall-Windows
+          path: release/OpenCall-Setup-*.exe
+          if-no-files-found: error
+      - name: Tre deltagere i et opkald
+        run: npm run test:e2e
+        env:
+          SHOTS: shots
+      - name: Installer programmet, og ring op gennem de offentlige servere
+        if: always()
+        shell: pwsh
+        run: |
+          $setup = Get-Item release/OpenCall-Setup-*.exe
+          Start-Process $setup -ArgumentList '/S' -Wait
+          node test/installed.mjs "$env:LOCALAPPDATA/Programs/opencall/OpenCall.exe"
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: skaermbilleder
+          path: shots
+          if-no-files-found: ignore

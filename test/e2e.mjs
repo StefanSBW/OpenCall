@@ -3,10 +3,11 @@ import assert from 'node:assert/strict'
 import {mkdtemp, mkdir, writeFile} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
+import {fileURLToPath} from 'node:url'
 import {_electron} from 'playwright-core'
 import {startRelay} from './relay.mjs'
 
-const root = new URL('..', import.meta.url).pathname
+const root = fileURLToPath(new URL('..', import.meta.url))
 const shots = process.env.SHOTS
 if (shots) await mkdir(shots, {recursive: true})
 const relay = await startRelay()
