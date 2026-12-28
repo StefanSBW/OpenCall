@@ -89,7 +89,7 @@ await withApps(async ({launch, relay}) => {
   // ---------- Tor can't run ----------
   const count = relay.connections
   const carl = await launch('Carl', {env: {...env, OPENCALL_TOR: join(folder, 'findes-ikke')}, args})
-  await until('it says so when Tor cannot run', async () => (await status(carl)) === 'Kan ikke forbinde til Tor')
+  await until('it says so when Tor cannot run', async () => (await status(carl)) === 'Ingen Tor-forbindelse')
   await until('with a way out', async () => (await carl.page.textContent('#notice')).includes('slå Tor fra'))
   await shot(carl, 't2-failed')
   await carl.page.waitForTimeout(2000)

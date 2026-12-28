@@ -204,7 +204,7 @@ let tor = env.tor
 let begun = Date.now()
 const torText = () =>
   tor.state === 'starting' ? `Forbinder til Tor… ${tor.percent} %`
-  : tor.state === 'failed' ? 'Kan ikke forbinde til Tor'
+  : tor.state === 'failed' ? 'Ingen Tor-forbindelse'
   : ''
 const showConnection = () => {
   const {open} = mailbox
