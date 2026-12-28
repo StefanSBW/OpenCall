@@ -77,10 +77,9 @@ ipcMain.handle('env', event => (fromApp(event) ? {devRelays, ownAudioExcluded} :
 
 ipcMain.handle('screen:list', async event => {
   if (!fromApp(event)) return []
-  sources = await desktopCapturer.getSources({
-    types: ['screen', 'window'],
-    thumbnailSize: {width: 384, height: 216}
-  })
+  // Asked for together, the whole list can come back empty when one of the kinds has nothing to show.
+  const list = type => desktopCapturer.getSources({types: [type], thumbnailSize: {width: 384, height: 216}})
+  sources = [...(await list('screen')), ...(await list('window'))]
   return sources
     .filter(s => s.id.startsWith('screen:') || s.name !== 'OpenCall')
     .map(s => ({id: s.id, name: s.name, screen: s.id.startsWith('screen:'), thumbnail: s.thumbnail.toDataURL()}))
