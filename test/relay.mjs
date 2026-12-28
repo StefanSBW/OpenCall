@@ -6,9 +6,12 @@ export const startRelay = () =>
     const server = new WebSocketServer({port: 0, host: '127.0.0.1'})
     const subs = new Map()
     const recent = []
+    const kept = []
+    const seen = []
     const matches = (filter, event) =>
       (!filter.kinds || filter.kinds.includes(event.kind)) &&
       (!filter.since || event.created_at >= filter.since) &&
+      (!filter['#p'] || event.tags.some(t => t[0] === 'p' && filter['#p'].includes(t[1]))) &&
       (!filter['#x'] || event.tags.some(t => t[0] === 'x' && filter['#x'].includes(t[1])))
     server.on('connection', ws => {
       subs.set(ws, new Map())
@@ -17,13 +20,16 @@ export const startRelay = () =>
         const [type, a, ...filters] = JSON.parse(raw)
         if (type === 'REQ') {
           subs.get(ws).set(a, filters)
-          for (const e of recent) if (filters.some(f => matches(f, e))) ws.send(JSON.stringify(['EVENT', a, e]))
+          for (const e of [...kept, ...recent]) if (filters.some(f => matches(f, e))) ws.send(JSON.stringify(['EVENT', a, e]))
           ws.send(JSON.stringify(['EOSE', a]))
         } else if (type === 'CLOSE') subs.get(ws).delete(a)
         else if (type === 'EVENT') {
           // Like real relays: this kind range is short-lived, but keep a little for people who subscribe just after.
-          recent.push(a)
+          // Calls and presence between contacts must work without that help, and their messages are really kept.
+          if (a.kind === 1059) kept.push(a)
+          else if (a.kind !== 21059) recent.push(a)
           if (recent.length > 200) recent.shift()
+          seen.push(a)
           ws.send(JSON.stringify(['OK', a.id, true, '']))
           for (const [client, ids] of subs) for (const [id, fs] of ids) {
             if (fs.some(f => matches(f, a))) client.send(JSON.stringify(['EVENT', id, a]))
@@ -34,7 +40,7 @@ export const startRelay = () =>
     server.on('listening', () =>
       resolve({
         url: `ws://127.0.0.1:${server.address().port}`,
-        events: recent,
+        events: seen,
         close: () => {
           for (const c of server.clients) c.terminate()
           server.close()

@@ -1,10 +1,14 @@
 import {getRelaySockets, joinRoom} from 'trystero'
 import {APP_ID, ICE_SERVERS, RELAY_COUNT} from './config.js'
 import {MediaLink, SLOTS} from './link.js'
+import {cleanName, cleanPicture} from './people.js'
 import {roomIdFor} from './room-code.js'
 
 const cleanState = raw => ({
-  name: String(raw?.name ?? '').trim().slice(0, 40) || 'Ukendt',
+  name: cleanName(raw?.name) || 'Ukendt',
+  picture: cleanPicture(raw?.picture),
+  // What they say their contact key is. Good enough for showing who arrived, not proof of who it is.
+  key: /^[0-9a-f]{64}$/.test(raw?.key) ? raw.key : '',
   mic: raw?.mic === true,
   cam: raw?.cam === true,
   screen: raw?.screen === true,
@@ -27,9 +31,9 @@ export class CallSession extends EventTarget {
   #local = {}
   #state
 
-  constructor(name) {
+  constructor({name, picture, key}) {
     super()
-    this.#state = {name, mic: false, cam: false, screen: false, screenAudio: false}
+    this.#state = {name, picture, key, mic: false, cam: false, screen: false, screenAudio: false}
   }
 
   async join(code, relayUrls) {

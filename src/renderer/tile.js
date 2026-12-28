@@ -1,4 +1,5 @@
 import {icons} from './icons.js'
+import {setAvatar} from './ui.js'
 
 const el = (tag, className) => Object.assign(document.createElement(tag), {className})
 
@@ -14,8 +15,8 @@ export class Tile {
   #volume = null
   #lastSound = -1000
 
-  constructor({key, self, screen}, speaker) {
-    this.el = el('div', `tile ${self ? 'self' : 'peer'} ${screen ? 'screen' : 'person'}`)
+  constructor({key, self, screen, guest}, speaker) {
+    this.el = el('div', `tile ${self ? 'self' : guest ? 'guest' : 'peer'} ${screen ? 'screen' : 'person'}`)
     this.el.dataset.key = key
     this.video = Object.assign(el('video'), {autoplay: true, muted: true, playsInline: true})
     this.avatar = el('div', 'avatar')
@@ -27,7 +28,7 @@ export class Tile {
     this.extras = el('div', 'extras')
     this.stats = el('span', 'stats')
     this.extras.append(this.stats)
-    if (!self) {
+    if (!self && !guest) {
       this.#audio = Object.assign(new Audio(), {autoplay: true})
       this.#volume = Object.assign(el('input'), {type: 'range', min: 0, max: 100, value: 100, title: 'Lydstyrke'})
       this.#volume.setAttribute('aria-label', 'Lydstyrke')
@@ -42,10 +43,10 @@ export class Tile {
     this.el.append(this.video, this.avatar, this.label, this.extras)
   }
 
-  update({name, muted, video, audio = null, screen, status}) {
-    this.name.textContent = status ? `${name}: ${status}` : name
+  update({name, person, muted, video, audio = null, screen, status}) {
+    this.name.textContent = status ? `${name} · ${status}` : name
     this.icon.hidden = !muted
-    this.avatar.textContent = [...name][0].toUpperCase()
+    if (person) setAvatar(this.avatar, person)
     this.avatar.hidden = Boolean(video) || Boolean(screen)
     this.video.hidden = !video
     play(this.video, video ?? null)

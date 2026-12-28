@@ -1,38 +1,68 @@
-// Runs two copies of the installed program and connects them through the real public relays.
+// Runs two copies of the installed program that become contacts, write and call through the real public relays.
 import {mkdtemp} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {_electron} from 'playwright-core'
+import {addEachOther, createProfile} from './helpers.mjs'
 
-const launch = async name => {
-  const profile = await mkdtemp(join(tmpdir(), 'opencall-'))
+const launch = async (name, folder) => {
+  const profile = folder ?? (await mkdtemp(join(tmpdir(), 'opencall-')))
   const app = await _electron.launch({
     executablePath: process.argv[2],
     args: [`--user-data-dir=${profile}`, '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream']
   })
   const page = await app.firstWindow()
-  await page.fill('#name', name)
-  return {app, page}
+  const problems = new Set()
+  page.on('console', m => ['error', 'warning'].includes(m.type()) && problems.add(m.text()))
+  if (!folder) await createProfile(page, name)
+  await page.waitForSelector('#app:not([hidden])')
+  return {app, page, name, profile, problems}
 }
 
-const [anna, bo] = await Promise.all(['Anna', 'Bo'].map(launch))
-try {
-  await anna.page.click('#new-code')
-  await bo.page.fill('#code', await anna.page.inputValue('#code'))
-  await anna.page.click('#join')
-  await anna.page.waitForTimeout(6000)
-  console.log('Relays:', await anna.page.textContent('#relay-status'))
+const people = await Promise.all(['Anna', 'Bo'].map(name => launch(name)))
+let [anna, bo] = people
+const servers = p => p.page.getAttribute('#connection', 'title')
+const timed = async (what, wait) => {
   const started = Date.now()
-  await bo.page.click('#join')
-  await anna.page.waitForSelector('.peer.person', {timeout: 90000})
-  await bo.page.waitForSelector('.peer.person', {timeout: 90000})
-  console.log('Connected through public relays in', Date.now() - started, 'ms')
+  await wait()
+  console.log(`${what}: ${Date.now() - started} ms`)
+}
+try {
+  await anna.page.waitForTimeout(6000)
+  console.log('Anna:', await servers(anna))
+  await timed('Became contacts', () => addEachOther(anna, bo))
+  await anna.page.locator('button.contact').click()
+  await timed('Seen as online', () => anna.page.waitForSelector('#talk-status.on', {timeout: 90000}))
+
+  await anna.page.fill('#text', 'Hej')
+  await anna.page.press('#text', 'Enter')
+  await timed('Message delivered', () => anna.page.locator('.message', {hasText: 'Leveret'}).waitFor({timeout: 60000}))
+
+  // The relays must hold a message while the receiver is gone, also when the sender leaves before they return.
+  await bo.app.close()
+  await anna.page.fill('#text', 'Mens du var væk')
+  await anna.page.press('#text', 'Enter')
+  await anna.page.locator('.message', {hasText: 'Mens du var væk'}).locator('small', {hasText: 'Sendt'}).waitFor({timeout: 60000})
+  await anna.page.waitForTimeout(3000)
+  await anna.app.close()
+  bo = await launch('Bo', bo.profile)
+  await timed('Message held by the relays', () => bo.page.locator('button.contact', {hasText: 'Mens du var væk'}).waitFor({timeout: 60000}))
+
+  anna = await launch('Anna', anna.profile)
+  await anna.page.locator('button.contact').click()
+  await anna.page.waitForSelector('#talk-status.on', {timeout: 90000})
+  await anna.page.click('#ring')
+  await timed('It rings', () => bo.page.waitForSelector('#incoming[open]', {timeout: 40000}))
+  await bo.page.click('#answer')
+  await timed('Connected', () => Promise.all([anna, bo].map(p => p.page.waitForSelector('.peer.person', {timeout: 90000}))))
   console.log('Own sound can be left out:', await anna.page.evaluate(async () => (await window.desktop.env()).ownAudioExcluded))
   console.log('PASS')
 } catch (err) {
   console.error(err)
-  console.error('Relays:', await anna.page.textContent('#relay-status'), '/', await bo.page.textContent('#relay-status'))
   process.exitCode = 1
 } finally {
-  await Promise.all([anna, bo].map(p => p.app.close()))
+  for (const p of [...new Set([...people, anna, bo])]) {
+    console.log(`${p.name}:`, await servers(p).catch(() => 'closed'), [...p.problems].slice(0, 20))
+    await p.app.close().catch(() => {})
+  }
 }

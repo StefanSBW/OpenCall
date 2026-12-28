@@ -1,7 +1,7 @@
 {
   "name": "opencall",
   "productName": "OpenCall",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Minimalistisk P2P-program til video, lyd og skærmdeling",
   "author": "OpenCall",
   "private": true,
@@ -10,7 +10,7 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "start": "npm run build && electron .",
-    "test": "node --test test/unit.test.mjs",
+    "test": "node --test test/unit.test.mjs test/people.test.mjs",
     "test:e2e": "npm run build && node test/e2e.mjs",
     "test:screen": "npm run build && node test/screen.mjs",
     "test:quality": "node test/quality.mjs",
@@ -49,6 +49,7 @@
     "electron": "45.8.2",
     "electron-builder": "26.18.0",
     "esbuild": "0.28.2",
+    "nostr-tools": "2.27.0",
     "playwright-core": "1.66.1",
     "trystero": "0.27.0",
     "ws": "8.23.4"

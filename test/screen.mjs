@@ -4,6 +4,7 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {_electron} from 'playwright-core'
+import {createProfile, meetInRoom} from './helpers.mjs'
 import {startRelay} from './relay.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url)).replace(/[\\/]$/, '')
@@ -16,17 +17,14 @@ const launch = async (name, args) => {
   })
   const page = await app.firstWindow()
   page.on('console', m => ['error', 'warning'].includes(m.type()) && console.log(`     ${name}:`, m.text()))
-  await page.fill('#name', name)
+  await createProfile(page, name)
   return {app, page}
 }
 
 const viewer = await launch('Anna', ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'])
 const sharer = await launch('Bo', [])
 try {
-  await viewer.page.click('#new-code')
-  await sharer.page.fill('#code', await viewer.page.inputValue('#code'))
-  await viewer.page.click('#join')
-  await sharer.page.click('#join')
+  await meetInRoom(viewer, sharer)
   await viewer.page.click('#toggle-cam') // gives Bo's screen something that moves
   await sharer.page.waitForSelector('.peer.person video:not([hidden])', {timeout: 30000})
   const [width, height] = await sharer.app.evaluate(({screen}) => {
@@ -53,7 +51,7 @@ try {
       await writeFile(join(process.env.SHOTS, `screen-${mode}${audio ? '-audio' : ''}.png`), Buffer.from(got.png.split(',')[1], 'base64'))
     }
     console.log(`     ${mode}, sound ${audio}: ${got.stats} (screen is ${width}×${height})`)
-    console.log('     notice:', await sharer.page.evaluate(() => (document.querySelector('#notice').hidden ? '' : document.querySelector('#notice').textContent)))
+    console.log('     notice:', await sharer.page.evaluate(() => document.querySelector('#notice:popover-open')?.textContent ?? ''))
     if (got.width !== width || got.height !== height) throw new Error(`Got ${got.width}×${got.height}`)
     await sharer.page.click('#toggle-screen')
     await viewer.page.waitForSelector('.tile.screen', {state: 'detached'})

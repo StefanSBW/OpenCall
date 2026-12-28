@@ -6,11 +6,24 @@ Minimalistisk program til video, lyd og skærmdeling direkte mellem 2-4 personer
 
 Hent den nyeste `OpenCall-Setup-….exe` under **Releases** her på siden, og kør den. Programmet er ikke signeret, så Windows advarer sandsynligvis første gang. Vælg "Flere oplysninger" og "Kør alligevel".
 
-Fra version 0.2.0 henter programmet selv nye versioner. De installeres, når programmet lukkes, eller med det samme fra forsiden.
+Fra version 0.2.0 henter programmet selv nye versioner. De installeres, når programmet lukkes, eller med det samme fra kontaktlisten.
+
+## Kom i gang
+
+1. Vælg et navn og eventuelt et billede. Der er ingen konto, og profilen findes kun på computeren.
+2. Tryk "Tilføj kontakt". Send din kontaktkode til en ven, eller indsæt den kode, du har fået. Den anden skal sige ja.
+3. Skriv eller ring fra kontakten. "Nyt opkald" ringer til flere på én gang, og under et opkald kan flere ringes op.
+
+Når vinduet lukkes, kører OpenCall videre ved uret, så andre kan ringe. Det kan slås fra under indstillinger. En rumkode kan stadig bruges til at mødes med nogen, der ikke er kontakter.
 
 ## Sådan hænger det sammen
 
-- **At finde hinanden:** Alle med den samme rumkode mødes gennem gratis, offentlige Nostr-servere (biblioteket Trystero). Beskederne er krypteret med rumkoden, så serverne ikke kan læse navne, adresser eller koden.
+- **Profilen** er en hemmelig nøgle i `%APPDATA%/OpenCall/profile.json`. Windows krypterer den til den bruger, der er logget ind, så en kopi af filen ikke kan bruges på en anden computer. Kontaktkoden er den tilhørende offentlige nøgle. Går computeren tabt, skal man oprette en ny profil og tilføjes igen.
+- **Beskeder, online-status og opkaldsanmodninger** går krypteret gennem flere gratis Nostr-servere på én gang, ikke direkte. Kun modtageren kan læse dem. Serverne kan se IP-adresser, og hvilken nøgle der modtager noget, men ikke indholdet eller hvem der sendte det.
+- **Er modtageren offline,** bliver serverne bedt om at gemme beskeden i 30 dage. Det er de ikke forpligtet til, så afsenderens program sender den igen, indtil modtagerens program har bekræftet den.
+- **Samtalerne** gemmes ukrypteret i programmets mappe på hver computer.
+
+- **At finde hinanden i et opkald:** Et opkald er et rum med en hemmelig kode, som følger med anmodningen. Alle med koden mødes gennem gratis, offentlige Nostr-servere (biblioteket Trystero). Beskederne er krypteret med rumkoden, så serverne ikke kan læse navne, adresser eller koden.
 - **Opkaldet:** Lyd og video går krypteret direkte mellem deltagerne med WebRTC. Alle sender til alle, så upload stiger med antallet af deltagere.
 - **Begrænsning:** Nogle netværk blokerer direkte forbindelser. Så skal der en TURN-server til, som tilføjes i `src/renderer/config.js`.
 - **Privatliv:** Deltagerne i et rum kan se hinandens IP-adresser. Det følger af at forbinde direkte.
@@ -44,7 +57,7 @@ Kræver Node.js 22 eller nyere.
     npm install
     npm start              # start programmet
     npm test               # små, hurtige tests
-    npm run test:e2e       # tre rigtige programmer i et opkald (Linux: brug xvfb-run)
+    npm run test:e2e       # tre rigtige programmer, der skriver og ringer (Linux: brug xvfb-run)
     npm run test:screen    # deler en rigtig skærm
     npm run test:quality   # måler opløsning, bitrate og stereolyd (kræver Chrome)
     npm run dist           # bygger installationsfilen i release/
@@ -54,6 +67,8 @@ Kræver Node.js 22 eller nyere.
 - `src/main/` er Electron-delen: vindue, tilladelser og valg af skærm.
 - `src/renderer/session.js` er opkaldet: hvem er med, og hvad er deres status.
 - `src/renderer/link.js` er den direkte forbindelse til én person.
-- `src/renderer/app.js` og `tile.js` er brugerfladen.
+- `src/renderer/people.js` er kontakter og chat, og `ringer.js` er opkaldsanmodninger. Begge testes uden net i `test/people.test.mjs`.
+- `src/renderer/mailbox.js` og `envelope.js` er forbindelsen til serverne og krypteringen.
+- `src/renderer/app.js` binder det hele sammen. `call.js`, `talk.js` og `tile.js` er brugerfladen.
 
 Synkroniseret afspilning kan bygges på `session.send(type, data)` og hændelsen `message`, som allerede går direkte mellem deltagerne.

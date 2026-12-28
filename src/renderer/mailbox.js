@@ -1,0 +1,208 @@
+import {finalizeEvent} from 'nostr-tools/pure'
+import {KEPT, LIVE, seal, unseal} from './envelope.js'
+
+const PING_MS = 45_000
+const PONG_MS = 15_000
+const OK_MS = 10_000
+const RETRY_MS = [1000, 3000, 10_000, 30_000, 60_000]
+
+/** One relay. Reconnects by itself, and notices when a connection has silently died, for example after sleep. */
+class Relay {
+  open = false
+  #url
+  #box
+  #ws = null
+  #tries = 0
+  #timer = null
+  #ping = null
+  #pong = null
+  #closed = false
+  #authEvent = ''
+
+  constructor(url, box) {
+    this.#url = url
+    this.#box = box
+    this.#connect()
+  }
+
+  send(message) {
+    if (this.#ws?.readyState === WebSocket.OPEN) this.#ws.send(JSON.stringify(message))
+  }
+
+  /** Drops the connection and makes a new one right away. */
+  reconnect() {
+    this.#tries = 0
+    this.#lost()
+  }
+
+  close() {
+    this.#closed = true
+    this.#lost()
+  }
+
+  #connect() {
+    if (this.#closed) return
+    let ws
+    try {
+      ws = new WebSocket(this.#url)
+    } catch (err) {
+      return console.warn('Relay', this.#url, err)
+    }
+    this.#ws = ws
+    // Also covers a server that never answers the connection attempt.
+    this.#pong = setTimeout(() => this.#lost(), PONG_MS)
+    ws.onopen = () => {
+      clearTimeout(this.#pong)
+      this.#pong = null
+      this.open = true
+      this.#subscribe()
+      this.#ping = setInterval(() => {
+        this.send(['REQ', 'ping', {...this.#box.filter(KEPT), limit: 1}])
+        this.#pong ??= setTimeout(() => this.#lost(), PONG_MS)
+      }, PING_MS)
+      this.#box.opened(this)
+    }
+    ws.onmessage = e => this.#ws === ws && this.#onMessage(e.data)
+    ws.onclose = ws.onerror = () => this.#ws === ws && this.#lost()
+  }
+
+  #lost() {
+    const ws = this.#ws
+    this.#ws = null
+    ws?.close()
+    clearTimeout(this.#timer)
+    clearTimeout(this.#pong)
+    clearInterval(this.#ping)
+    this.#pong = null
+    const wasOpen = this.open
+    this.open = false
+    if (!this.#closed) {
+      const wait = RETRY_MS[Math.min(this.#tries++, RETRY_MS.length - 1)]
+      this.#timer = setTimeout(() => this.#connect(), wait * (0.7 + Math.random() * 0.6))
+    }
+    if (wasOpen) this.#box.changed()
+  }
+
+  #subscribe() {
+    this.send(['REQ', 'mail', this.#box.filter(KEPT), this.#box.filter(LIVE)])
+  }
+
+  #onMessage(raw) {
+    clearTimeout(this.#pong)
+    this.#pong = null
+    let type, a, b, c
+    try {
+      ;[type, a, b, c] = JSON.parse(raw)
+    } catch {
+      return
+    }
+    if (type === 'EVENT' && a === 'mail') this.#box.received(b)
+    else if (type === 'EOSE' && a === 'mail') this.#tries = 0
+    else if (type === 'EOSE' && a === 'ping') this.send(['CLOSE', 'ping'])
+    else if (type === 'OK') {
+      // Some relays only hand out mail once we have proved that the address is ours.
+      if (a === this.#authEvent) {
+        if (b) {
+          this.#subscribe()
+          this.#box.opened(this)
+        }
+      } else this.#box.answered(a, b === true, c)
+    } else if (type === 'AUTH' && typeof a === 'string') {
+      const event = this.#box.sign({kind: 22242, tags: [['relay', this.#url], ['challenge', a]], content: ''})
+      this.#authEvent = event.id
+      this.send(['AUTH', event])
+    }
+  }
+}
+
+/**
+ * Encrypted messages to and from other people, through several public relays at once.
+ *
+ * onMessage(from, message, kept) is called once for every message, however many relays deliver it.
+ * onStatus(open, total) is called when a relay comes or goes.
+ */
+export class Mailbox {
+  #secret
+  #key
+  #relays = []
+  #seen = new Set()
+  #waiting = new Map() // event id → {event, done, until}
+  #events
+  #since
+  total = 0
+
+  constructor({secret, key, since = 0, onMessage, onStatus}) {
+    this.#secret = secret
+    this.#key = key
+    this.#since = since
+    this.#events = {onMessage, onStatus}
+  }
+
+  connect(urls) {
+    this.total = urls.length
+    this.#relays = urls.map(url => new Relay(url, this))
+  }
+
+  reconnect() {
+    for (const relay of this.#relays) relay.reconnect()
+  }
+
+  close() {
+    for (const relay of this.#relays) relay.close()
+    this.#relays = []
+  }
+
+  get open() {
+    return this.#relays.filter(r => r.open).length
+  }
+
+  /**
+   * Sends {id, type, data, at}. With `days`, the relays hold it for someone who is offline.
+   * Resolves to true once a relay has taken it.
+   */
+  send(to, message, {days = 0} = {}) {
+    const event = seal(this.#secret, to, message, {kind: days ? KEPT : LIVE, days})
+    return new Promise(resolve => {
+      const timer = setTimeout(() => finish(false), OK_MS)
+      const finish = ok => {
+        clearTimeout(timer)
+        this.#waiting.delete(event.id)
+        resolve(ok)
+      }
+      this.#waiting.set(event.id, {event, taken: () => finish(true)})
+      for (const relay of this.#relays) relay.send(['EVENT', event])
+    })
+  }
+
+  // ---------- Called by the relays ----------
+
+  filter(kind) {
+    return {kinds: [kind], '#p': [this.#key], ...(kind === KEPT && this.#since ? {since: Math.floor(this.#since / 1000)} : {})}
+  }
+
+  sign(event) {
+    return finalizeEvent({...event, created_at: Math.floor(Date.now() / 1000)}, this.#secret)
+  }
+
+  opened(relay) {
+    for (const {event} of this.#waiting.values()) relay.send(['EVENT', event])
+    this.changed()
+  }
+
+  changed() {
+    this.#events.onStatus(this.open, this.total)
+  }
+
+  answered(id, ok, reason) {
+    if (ok) this.#waiting.get(id)?.taken()
+    else if (this.#waiting.has(id)) console.warn('Relay refused a message:', reason)
+  }
+
+  received(event) {
+    if (typeof event?.id !== 'string' || this.#seen.has(event.id)) return
+    this.#seen.add(event.id)
+    if (this.#seen.size > 5000) this.#seen.delete(this.#seen.values().next().value)
+    const mail = unseal(this.#secret, event)
+    if (mail) this.#events.onMessage(mail.from, mail.message, event.kind === KEPT)
+  }
+}
