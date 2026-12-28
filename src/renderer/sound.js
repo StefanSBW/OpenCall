@@ -6,6 +6,25 @@ const TUNES = {
   outgoing: {every: 4000, volume: 0.05, notes: [[0, 440, 0.9]]}
 }
 
+const playOn = (context, {volume, notes}, loudness) => {
+  for (const [start, frequency, length] of notes) {
+    const at = context.currentTime + start
+    const tone = new OscillatorNode(context, {type: 'triangle', frequency})
+    const gain = new GainNode(context, {gain: 0})
+    gain.gain.setValueAtTime(0, at)
+    gain.gain.linearRampToValueAtTime(volume * loudness, at + 0.02)
+    gain.gain.exponentialRampToValueAtTime(0.0001, at + length)
+    tone.connect(gain).connect(context.destination)
+    tone.start(at)
+    tone.stop(at + length)
+  }
+}
+const openContext = () => {
+  const context = new AudioContext()
+  if (prefs.speaker) context.setSinkId(prefs.speaker).catch(err => console.warn('tone', err))
+  return context
+}
+
 let current = null
 
 const stop = () => {
@@ -14,27 +33,31 @@ const stop = () => {
   current = null
 }
 
-/** Plays 'incoming' or 'outgoing' over and over, or stops with null. */
+/** Plays 'incoming' or 'outgoing' over and over, or stops with null. The user decides how loud 'incoming' is. */
 export const ringTone = name => {
   if (current?.name === name || (!current && !name)) return
   stop()
   if (!name) return
-  const {every, volume, notes} = TUNES[name]
-  const context = new AudioContext()
-  if (prefs.speaker) context.setSinkId(prefs.speaker).catch(err => console.warn('ring tone', err))
+  const context = openContext()
   const play = () => {
-    for (const [start, frequency, length] of notes) {
-      const at = context.currentTime + start
-      const tone = new OscillatorNode(context, {type: 'triangle', frequency})
-      const gain = new GainNode(context, {gain: 0})
-      gain.gain.setValueAtTime(0, at)
-      gain.gain.linearRampToValueAtTime(volume, at + 0.02)
-      gain.gain.exponentialRampToValueAtTime(0.0001, at + length)
-      tone.connect(gain).connect(context.destination)
-      tone.start(at)
-      tone.stop(at + length)
-    }
+    const loudness = name === 'incoming' ? prefs.ring / 100 : 1
+    if (loudness) playOn(context, TUNES[name], loudness)
   }
   play()
-  current = {name, context, timer: setInterval(play, every)}
+  current = {name, context, timer: setInterval(play, TUNES[name].every)}
+}
+
+let testing = null
+/** Plays the ring tone once, at `percent` of full volume. */
+export const testTone = percent => {
+  testing?.close()
+  testing = null
+  if (!percent) return
+  const context = (testing = openContext())
+  playOn(context, TUNES.incoming, percent / 100)
+  setTimeout(() => {
+    if (testing !== context) return
+    testing = null
+    context.close()
+  }, 2500)
 }

@@ -22,27 +22,36 @@ await new Promise(r => server.on('listening', r))
 await writeFile(join(dirname(exe), 'resources', 'app-update.yml'),
   `provider: generic\nurl: http://127.0.0.1:${server.address().port}\nupdaterCacheDirName: opencall-updater\n`)
 
-const start = async () => {
-  const app = await _electron.launch({executablePath: exe, args: [`--user-data-dir=${await mkdtemp(join(tmpdir(), 'opencall-'))}`]})
+const profile = await mkdtemp(join(tmpdir(), 'opencall-'))
+const start = async ({fresh = false} = {}) => {
+  const app = await _electron.launch({executablePath: exe, args: [`--user-data-dir=${profile}`]})
   const page = await app.firstWindow()
-  await createProfile(page, 'Anna')
+  if (fresh) await createProfile(page, 'Anna')
+  await page.waitForSelector('#app:not([hidden])')
   return {app, page}
 }
-const first = await start()
+const first = await start({fresh: true})
 console.log('Installed:', await first.page.textContent('#version'))
 await first.page.waitForSelector('#update:not([hidden])', {timeout: 90000})
 console.log('Offered:', await first.page.textContent('#update'))
+console.log('In settings:', await first.page.textContent('#update-status'))
+if (await first.page.isVisible('#news')) throw new Error('a new user was told what is new')
+// As if this profile had last been used with an older version.
+await first.page.evaluate(() => localStorage.setItem('prefs', JSON.stringify({...JSON.parse(localStorage.getItem('prefs')), seenVersion: '0.4.0'})))
+await first.page.waitForTimeout(6000) // Chromium writes it to disk after a few seconds
 const closed = first.app.waitForEvent('close')
 await first.page.click('#update').catch(() => {})
 await closed
 
 const deadline = Date.now() + 90000
 let version = ''
+let news = false
 while (Date.now() < deadline && version !== `Version ${expected}`) {
   await new Promise(r => setTimeout(r, 5000))
   try {
     const next = await start()
     version = await next.page.textContent('#version')
+    news = await next.page.isVisible('#news')
     await next.app.close()
   } catch (err) {
     console.log('     not ready yet:', err.message.split('\n')[0])
@@ -50,6 +59,7 @@ while (Date.now() < deadline && version !== `Version ${expected}`) {
 }
 console.log('After the update:', version)
 server.close()
-if (version !== `Version ${expected}`) process.exit(1)
+console.log('Told what is new:', news)
+if (version !== `Version ${expected}` || !news) process.exit(1)
 console.log('PASS')
 process.exit(0)

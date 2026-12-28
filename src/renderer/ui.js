@@ -2,7 +2,7 @@ export const $ = id => document.getElementById(id)
 
 export const make = (tag, className = '', text = '') => Object.assign(document.createElement(tag), {className, textContent: text})
 
-export const prefs = {name: '', code: '', mic: '', cam: '', speaker: '', noise: true, days: 30}
+export const prefs = {name: '', code: '', mic: '', cam: '', speaker: '', noise: true, days: 30, mode: 'smooth', notices: true, preview: true, ring: 100, seenVersion: ''}
 try {
   Object.assign(prefs, JSON.parse(localStorage.getItem('prefs') ?? '{}'))
 } catch {}

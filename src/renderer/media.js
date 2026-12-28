@@ -56,6 +56,22 @@ export const openScreen = async ({mode, audio}) => {
   return {video, sound}
 }
 
+/** Measures how loud a track is. level() is about 0 to 0.3 for a voice. */
+export const openMeter = track => {
+  const context = new AudioContext()
+  const analyser = context.createAnalyser()
+  analyser.fftSize = 1024
+  context.createMediaStreamSource(new MediaStream([track])).connect(analyser)
+  const samples = new Float32Array(analyser.fftSize)
+  return {
+    close: () => context.close(),
+    level: () => {
+      analyser.getFloatTimeDomainData(samples)
+      return Math.sqrt(samples.reduce((sum, x) => sum + x * x, 0) / samples.length)
+    }
+  }
+}
+
 export const listDevices = async () => {
   const devices = await navigator.mediaDevices.enumerateDevices()
   const of = kind => devices.filter(d => d.kind === kind && d.deviceId && d.deviceId !== 'communications')

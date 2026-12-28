@@ -129,7 +129,9 @@ try {
   await until('it goes on after a restart', () => share(bo, 'film.mkv').getByText('Vis i mappe').isVisible(), 60000)
   assert.equal(await hash(join(bo.downloads, 'film.mkv')), await hash(film))
   console.log(`     the file is identical, ${Math.round(half / 1e6)} MB was kept, ${Date.now() - started} ms in all`)
-  await until('Anna sees that Bo has it', async () => (await share(anna, 'film.mkv').textContent()).includes('Hentet af alle'))
+  await until('Anna sees that Bo has it', async () => (await share(anna, 'film.mkv').textContent()).includes('Hentet af Bo · Deles ikke længere'))
+  assert.deepEqual(JSON.parse(await readFile(join(anna.profile, 'shares.json'), 'utf8')).mine, {})
+  assert.equal(await hash(film), await hash(join(bo.downloads, 'film.mkv')), 'the original is untouched')
   await shot(anna, 'f6-shared')
 
   const notes = join(work, 'noter.txt')
