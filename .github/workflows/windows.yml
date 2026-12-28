@@ -32,6 +32,12 @@ jobs:
         timeout-minutes: 8
         env:
           SHOTS: shots
+      - name: Deling af en rigtig skærm
+        if: always()
+        run: npm run test:screen
+        timeout-minutes: 5
+        env:
+          SHOTS: shots
       - name: Installer programmet, og ring op gennem de offentlige servere
         if: always()
         shell: pwsh

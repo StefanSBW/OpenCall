@@ -12,6 +12,7 @@
     "start": "npm run build && electron .",
     "test": "node --test test/unit.test.mjs",
     "test:e2e": "npm run build && node test/e2e.mjs",
+    "test:screen": "npm run build && node test/screen.mjs",
     "test:quality": "node test/quality.mjs",
     "dist": "npm run build && node scripts/dist.cjs"
   },

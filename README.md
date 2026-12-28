@@ -33,6 +33,7 @@ Kræver Node.js 22 eller nyere.
     npm start              # start programmet
     npm test               # små, hurtige tests
     npm run test:e2e       # tre rigtige programmer i et opkald (Linux: brug xvfb-run)
+    npm run test:screen    # deler en rigtig skærm
     npm run test:quality   # måler opløsning, bitrate og stereolyd (kræver Chrome)
     npm run dist           # bygger installationsfilen i release/
 

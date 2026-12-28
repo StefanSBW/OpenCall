@@ -120,10 +120,8 @@ try {
   await shot(bo.page, '4-picker')
   await bo.page.click('#share')
   for (const p of [anna, carl]) {
-    await until(`${p.name} sees Bo's screen at full resolution`, async () => {
-      const got = await p.page.$eval('#stage .screen video', v => [v.videoWidth, v.videoHeight, screen.width, screen.height])
-      return (got[0] === got[2] && got[1] === got[3]) || got
-    })
+    // The fake camera also stands in for the screen here. test/screen.mjs shares a real one.
+    await until(`${p.name} sees what Bo shares`, () => p.page.$eval('#stage .screen video', v => v.videoWidth > 0))
   }
   await anna.page.hover('#stage .tile')
   await until('picture quality is shown', async () => /\d+×\d+, \d+ fps/.test(await anna.page.textContent('#stage .stats')))
