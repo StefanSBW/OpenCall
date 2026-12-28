@@ -7,7 +7,7 @@ import {fileURLToPath} from 'node:url'
 import {_electron} from 'playwright-core'
 import {startRelay} from './relay.mjs'
 
-const root = fileURLToPath(new URL('..', import.meta.url))
+const root = fileURLToPath(new URL('..', import.meta.url)).replace(/[\\/]$/, '')
 const shots = process.env.SHOTS
 if (shots) await mkdir(shots, {recursive: true})
 const relay = await startRelay()
@@ -38,6 +38,7 @@ const launch = async name => {
     env: {...process.env, OPENCALL_RELAYS: relay.url, NODE_OPTIONS: ''}
   })
   const page = await app.firstWindow()
+  console.log('ok   started', name)
   page.problems = []
   page.on('console', m => ['error', 'warning'].includes(m.type()) && page.problems.push(m.text()))
   page.on('pageerror', e => page.problems.push(String(e)))
@@ -62,7 +63,9 @@ const shot = async (page, file) => shots && page.screenshot({path: join(shots, `
 const size = page => page.$$eval('.peer.person video', vs => vs.filter(v => v.srcObject).map(v => `${v.videoWidth}x${v.videoHeight}`))
 
 try {
-  const [anna, bo, carl] = await Promise.all(['Anna', 'Bo', 'Carl'].map(launch))
+  const anna = await launch('Anna')
+  const bo = await launch('Bo')
+  const carl = await launch('Carl')
   const people = [anna, bo, carl]
   await shot(anna.page, '1-home')
 
