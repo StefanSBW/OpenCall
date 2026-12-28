@@ -19,6 +19,7 @@ const cleanSide = raw => (Number.isInteger(raw) && raw > 0 && raw < 30_000 ? raw
  * from there while both are online, and gets an ordinary file in their downloads folder.
  *
  * Records: {id, type: 'picture' | 'share', mine, name, size, at, …}. Ours have `to` (who may fetch it) and `got` (who has),
+ * a picture has `talk` (the chat it is in),
  * and a share gets the state 'done' when everyone has it and it is no longer offered.
  * Theirs have `contact`, `remote` (its id on their side) and `state`: 'offered', 'wanted', 'have' or 'gone'.
  *
@@ -78,17 +79,17 @@ export class Files extends EventTarget {
     for (let i = 0; i * CHUNK < blob.size; i++) {
       await this.#store.append(picture.id, i, new Uint8Array(await blob.slice(i * CHUNK, (i + 1) * CHUNK).arrayBuffer()))
     }
-    await this.#save({...picture, type: 'picture', mine: true, to: [key], got: [], state: 'have', at: Date.now()})
+    await this.#save({...picture, type: 'picture', mine: true, talk: key, to: this.#people.others(key), got: [], state: 'have', at: Date.now()})
     await this.#people.sayPicture(key, picture)
   }
 
   /** Called when a message about a picture arrives. Returns what the message should remember, or null if it makes no sense. */
-  async expectPicture(from, raw) {
+  async expectPicture(from, raw, talk = from) {
     const remote = cleanId(raw.id)
     const size = cleanSize(raw.size, PICTURE_MAX)
     if (!remote || !size || !PICTURE_TYPES.includes(raw.mime)) return null
     const picture = {id: crypto.randomUUID(), name: cleanFileName(raw.name), size, mime: raw.mime, w: cleanSide(raw.w), h: cleanSide(raw.h)}
-    await this.#save({...picture, type: 'picture', mine: false, contact: from, remote, state: 'wanted', at: Date.now()})
+    await this.#save({...picture, type: 'picture', mine: false, talk, contact: from, remote, state: 'wanted', at: Date.now()})
     setTimeout(() => this.pump())
     return picture
   }
@@ -178,7 +179,7 @@ export class Files extends EventTarget {
     for (const file of this.all.values()) {
       if (file.type !== 'picture' || !days || file.state === 'gone') continue
       // Our own copy must outlive the time in which the receiver can still come and get it.
-      const keep = file.mine && !file.got.length ? Math.max(days, KEEP_DAYS) : days
+      const keep = file.mine && file.to.some(k => !file.got.includes(k)) ? Math.max(days, KEEP_DAYS) : days
       if (Date.now() - file.at < keep * DAY) continue
       this.#stop(file.id)
       await this.#save({...file, state: 'gone'})
@@ -190,13 +191,24 @@ export class Files extends EventTarget {
     return (await this.#store.list()).reduce((sum, f) => sum + f.bytes, 0)
   }
 
+  async dropPicture(id) {
+    if (!this.all.has(id)) return
+    this.#stop(id)
+    for (const s of this.#sending.values()) if (s.file === id) s.transfer.close(new Error('deleted'))
+    await this.#delete(id)
+    await this.#store.remove(id)
+  }
+
+  /** Forgets what came with a chat that is being deleted. */
   async dropContact(key) {
     for (const file of [...this.all.values()]) {
-      if (file.contact === key || (file.type === 'picture' && file.to?.includes(key))) {
+      // Pictures from before there were groups don't say which chat they are in.
+      if (file.type === 'picture') {
+        if ((file.talk ?? file.contact ?? file.to[0]) === key) await this.dropPicture(file.id)
+      } else if (file.contact === key) {
         this.#stop(file.id)
         await this.#delete(file.id)
-        if (file.type === 'picture') await this.#store.remove(file.id)
-        else await this.#shares.forget(file.id)
+        await this.#shares.forget(file.id)
       } else if (file.mine && file.to.includes(key)) {
         for (const s of this.#sending.values()) if (s.file === file.id && s.to === key) s.transfer.close(new Error('removed'))
         const to = file.to.filter(k => k !== key)
