@@ -108,7 +108,8 @@ export class TalkView {
       this.#suggest()
       this.#tellTyping()
     }
-    $('text').onblur = () => setTimeout(() => ($('mentions').hidden = true), 150)
+    // Another window in front takes the focus too, but then the field is still the active one here.
+    $('text').onblur = () => setTimeout(() => document.activeElement !== $('text') && ($('mentions').hidden = true), 150)
     people.addEventListener('change', () => this.render())
     calls.addEventListener('change', () => this.render())
     people.addEventListener('message', ({detail}) => this.#onMessage(detail))
