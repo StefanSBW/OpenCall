@@ -199,7 +199,7 @@ export class TalkView {
   }
 
   #avatar(talk, online) {
-    const avatar = make('span', `avatar ${isGroup(talk.key) ? 'group' : ''}`)
+    const avatar = make('span', `avatar ${isGroup(talk.key) ? 'crowd' : ''}`)
     setAvatar(avatar, lookOf(talk))
     if (!online) return avatar
     const wrap = make('span', `online ${this.#people.busy(talk.key) ? 'busy' : ''}`)
@@ -223,7 +223,7 @@ export class TalkView {
   #noteText({what, by, who, whoName, text}) {
     const {me} = this.#people
     const name = key => (key === me ? 'Du' : nameOf(this.#people.person(key)))
-    const other = who === me ? 'dig' : nameOf({key: who, name: this.#people.person(who).name || whoName})
+    const other = who === me ? 'dig' : who && nameOf({key: who, name: this.#people.person(who).name || whoName})
     if (what === 'made') return `${name(by)} oprettede gruppen`
     if (what === 'named') return `${name(by)} omdøbte gruppen til ${text}`
     if (what === 'joined') return `${name(by)} tilføjede ${other}`
@@ -309,7 +309,7 @@ export class TalkView {
     const group = isGroup(this.open)
     const name = nameOf(talk)
     const avatar = $('talk-head').querySelector('.avatar')
-    avatar.classList.toggle('group', group)
+    avatar.classList.toggle('crowd', group)
     setAvatar(avatar, lookOf(talk))
     $('talk-name').textContent = name
     const online = group ? people.others(this.open).filter(k => people.online(k)).length : people.online(this.open)
@@ -569,6 +569,10 @@ export class TalkView {
   }
 
   #tellTyping() {
+    if (!$('text').value && this.#toldTyping) {
+      this.#toldTyping = 0
+      return this.#people.signalTalk(this.open, 'typing', {stop: true})
+    }
     if (!$('text').value.trim() || this.#about?.what === 'edit' || Date.now() - this.#toldTyping < TYPING_MS) return
     this.#toldTyping = Date.now()
     this.#people.signalTalk(this.open, 'typing')

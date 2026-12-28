@@ -416,7 +416,7 @@ const openMembers = key => {
 }
 const drawMembers = () => {
   if (!people.inGroup(membersFor)) return $('members').close()
-  const all = membersOf(people.groups.get(membersFor))
+  const all = membersOf(people.groups.get(membersFor)).sort((a, b) => (b === profile.key) - (a === profile.key) || personOf(a).name.localeCompare(personOf(b).name, 'da'))
   $('member-list').replaceChildren(...all.map(key => {
     const person = personOf(key)
     const row = make('li', 'contact')
@@ -463,7 +463,7 @@ const openFinder = key => {
   $('find-words').value = ''
   $('find-scope').hidden = !key
   $('find-here').checked = Boolean(key)
-  if (key) $('find-scope').querySelector('span').textContent = `Kun i samtalen med ${nameOf(people.talk(key))}`
+  if (key) $('find-scope').querySelector('span').textContent = `Kun i ${isGroup(key) ? '' : 'samtalen med '}${nameOf(people.talk(key))}`
   $('found').replaceChildren()
   $('finder').showModal()
   $('find-words').focus()
@@ -487,7 +487,7 @@ const find = async () => {
   $('found').replaceChildren(...found.slice(0, 100).map(m => {
     const chat = people.talk(m.contact)
     const row = Object.assign(make('button', 'contact'), {type: 'button'})
-    const avatar = make('span', `avatar ${isGroup(chat.key) ? 'group' : ''}`)
+    const avatar = make('span', `avatar ${isGroup(chat.key) ? 'crowd' : ''}`)
     setAvatar(avatar, {...chat, key: isGroup(chat.key) ? chat.key.slice(2) : chat.key, name: nameOf(chat)})
     const lines = make('span', 'lines')
     const who = m.mine ? 'Dig' : personOf(m.from ?? m.contact).name
@@ -588,7 +588,7 @@ callEvents.addEventListener('ring', () => {
 const call = async (keys, video = false) => {
   if (!keys.length || busy) return
   if (!mailbox.open) return notify('Du har ikke forbindelse lige nu. Tjek dit internet, og prøv igen.')
-  if (callSize() + keys.length > MAX_CALL) return notify(`Der kan være ${MAX_CALL} i et opkald.`)
+  if (callSize() + keys.length > MAX_CALL) return notify(`Der kan højst være ${MAX_CALL} i et opkald.`)
   busy = true
   try {
     if (!currentCall() && !(await join({code: newRoomCode(), contacts: true, video}))) return
@@ -702,7 +702,7 @@ const choosePeople = ({title, button, leaveOut, room, note, none = 'Du har ingen
 
 $('new-call').onclick = $('invite').onclick = async () => {
   const room = MAX_CALL - callSize()
-  if (room < 1) return notify(`Der kan være ${MAX_CALL} i et opkald.`)
+  if (room < 1) return notify(`Der kan højst være ${MAX_CALL} i et opkald.`)
   call(await choosePeople({
     title: currentCall() ? 'Hvem skal med i opkaldet?' : 'Hvem vil du ringe til?',
     button: 'Ring op',

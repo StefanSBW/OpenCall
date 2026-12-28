@@ -18,7 +18,8 @@ const needsWork = ({noise, gain, gate}) => noise === 'strong' || gain !== 100 ||
  * Returns {track, raw, level(), open(), adjust(prefs), stop()}. adjust() returns false if the microphone must be opened again.
  * `simple` says that the user's wishes couldn't be met, and the plain microphone is used instead.
  */
-export const openVoice = async prefs => {
+export const openVoice = async wishes => {
+  const prefs = {...wishes} // the original goes on changing
   const raw = await openMic(prefs)
   const plain = simple => {
     const meter = openMeter(raw)

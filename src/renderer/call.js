@@ -482,7 +482,7 @@ function render() {
       }
       tile = new Tile(data, {speaker: prefs.speaker, deaf: local.deaf, onHide})
       tile.el.onclick = e => {
-        if (e.target.closest('.extras')) return
+        if (e.composedPath().includes(tile.extras)) return // also when the button has just redrawn itself
         focused = focused === data.key ? null : data.key
         render()
       }

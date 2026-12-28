@@ -123,7 +123,7 @@ export class Tile {
       })
       full.before(this.hide)
     }
-    this.el.ondblclick = e => !e.target.closest('.extras') && !this.video.hidden && full.click()
+    this.el.ondblclick = e => !e.composedPath().includes(this.extras) && !this.video.hidden && full.click()
     this.el.append(this.video, this.avatar, this.label, this.extras)
   }
 
