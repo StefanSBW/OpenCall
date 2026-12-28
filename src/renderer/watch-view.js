@@ -9,6 +9,7 @@ export const clock = seconds => {
   const two = n => String(n).padStart(2, '0')
   return s >= 3600 ? `${Math.floor(s / 3600)}:${two(Math.floor(s / 60) % 60)}:${two(s % 60)}` : `${Math.floor(s / 60)}:${two(s % 60)}`
 }
+const AWAY_MS = 20_000 // how long a page may take to load the next episode
 const nameOfSite = id => SITES.find(s => s.id === id)?.name ?? ''
 
 /** What the browser is showing, for as long as OpenCall runs: tab → {match, title, state}. */
@@ -45,6 +46,7 @@ export class WatchView {
   #onChange
   #title = ''
   #error = ''
+  #left = {} // {tab, at}: the page we were watching in was closed or is being loaded again
   #tabKey = null // what our tab showed the last time we looked
   #end = new AbortController()
 
@@ -248,6 +250,7 @@ export class WatchView {
     const player = this.#player
     if (!player) {
       if (now?.match?.key === this.item.ref) this.#useTab(tab)
+      else if (this.#left.tab === tab && Date.now() - this.#left.at < AWAY_MS) this.#follow(now?.match, now)
       return
     }
     if (player.tab !== tab) return
@@ -257,10 +260,18 @@ export class WatchView {
     }
     // The user went on to something else in the same place, for example the next episode. Everybody follows.
     if (now?.match && now.match.site === this.item.site) {
-      this.#player = null
-      return this.#watch.start({kind: 'site', ref: now.match.key, url: now.match.url, site: now.match.site, title: now.title}, now.state?.pos ?? 0)
+      return this.#follow(now.match, now)
     }
+    if (!now) this.#left = {tab, at: Date.now()}
     this.#dropPlayer()
+  }
+
+  /** Everybody goes on to what our own page shows now. */
+  #follow(match, {title, state} = {}) {
+    if (match?.site !== this.item.site) return
+    this.#player = null
+    this.#left = {}
+    this.#watch.start({kind: 'site', ref: match.key, url: match.url, site: match.site, title}, state?.pos ?? 0)
   }
 
   #drawBrowser() {

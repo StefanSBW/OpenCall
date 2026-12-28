@@ -10,6 +10,14 @@ const RULES = [
   ['italic', /(?<![\w_])_(?=[^\s_])([^_\n]*[^\s_])_(?![\w_])/]
 ]
 
+/** An address without the signs that belong to the sentence around it. A closing bracket stays if it was opened inside. */
+const trimUrl = url => {
+  for (;;) {
+    const extra = url.endsWith(')') ? url.split(')').length > url.split('(').length : /[.,;:!?*_~|]$/.test(url)
+    if (!extra) return url
+    url = url.slice(0, -1)
+  }
+}
 const escaped = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 export const mentionPattern = names => {
   const known = [...new Set(names.filter(Boolean))].sort((a, b) => b.length - a.length).map(escaped)
@@ -33,7 +41,7 @@ const inline = (text, mention) => {
     let length = found[0].length
     if (found.index) out.push(text.slice(0, found.index))
     if (kind === 'link') {
-      const url = found[0].replace(/(?:[.,;:!?*_~|]|\)(?![^(]*\)))+$/, '')
+      const url = trimUrl(found[0])
       length = url.length
       out.push(URL.canParse(url) ? {kind, text: url} : url)
     } else if (kind === 'code' || kind === 'mention') out.push({kind, text: found[1]})

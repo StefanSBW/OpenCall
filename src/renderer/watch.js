@@ -46,6 +46,10 @@ export class Watch extends EventTarget {
   #asked = null // {playing, at, met} what we last told the player to do
   #quiet = 0 // no conclusions are drawn from the player before this time
   #seen = null
+  #seeking = false // the last thing we asked for was a jump
+  #settled = false // it has been where it should be. Until then a jump is the service itself, going to where this person last stopped.
+  #calm = 0
+  #jumped = false // the user has jumped, but the player is still loading the new place
   #seeks = []
   #slow = 0
   #lastHold = 0
@@ -131,6 +135,7 @@ export class Watch extends EventTarget {
   #take(state) {
     const was = this.#state
     this.#state = state
+    this.#jumped = false
     this.#since = this.#now()
     this.item = state.item
     if (was.item?.ref !== state.item?.ref || was.item?.kind !== state.item?.kind) this.attach(null)
@@ -153,6 +158,9 @@ export class Watch extends EventTarget {
     this.#seeks = []
     this.#slow = 0
     this.#quiet = 0
+    this.#calm = 0
+    this.#jumped = false
+    this.#settled = this.#state.by === this.#me // we started it, so it is where we want it
     this.#setStatus('loading')
   }
 
@@ -165,7 +173,9 @@ export class Watch extends EventTarget {
   #ask(act, pos) {
     const player = this.#player
     this.#quiet = this.#now() + player.settle
+    this.#seeking = act === 'seek'
     if (act === 'seek') {
+      this.#jumped = false
       this.#seeks = [...this.#seeks.filter(t => t > this.#now() - 30_000), this.#now()]
       player.seek(pos)
     } else {
@@ -187,26 +197,41 @@ export class Watch extends EventTarget {
     }
     const seen = this.#seen
     this.#seen = {...got, at: now}
+    // What happens until our own jump has been made is not the user's doing.
+    const ours = this.#seeking && now < this.#quiet
+    if (ours && Math.abs(got.pos - this.position) <= player.tolerance + (player.lead ?? 0)) this.#seeking = false
+    if (seen && this.#settled && !ours) {
+      // A player may stand still for a while, but nothing except a jump takes it backwards or further than the time that has passed.
+      const moved = got.pos - seen.pos
+      const limit = Math.max(1.5, player.tolerance)
+      if (moved < -limit || moved > (now - seen.at) / 1000 + limit) this.#jumped = true
+    }
+    if (!this.#settled) {
+      this.#calm = Math.abs(got.pos - this.position) > player.tolerance ? 0 : this.#calm || now
+      this.#settled = Boolean(this.#calm) && now - this.#calm >= 1000
+    }
+    if (got.playing === this.#asked?.playing) this.#asked.met = true
+    if (this.#jumped && !got.buffering) return this.#publish({pos: got.pos, hold: ''}) // the user jumped
     if (now < this.#quiet) return
 
-    const {playing} = this.#state
+    // Our own player goes on while the others wait for it, or we couldn't tell when it has loaded.
+    const playing = this.#state.playing || this.#state.hold === this.#me
     if (!this.#asked || this.#asked.playing !== playing) {
       if (got.ended && playing) return // finished a little before the others
       if (got.playing === playing) this.#asked = {playing, at: now, met: true}
       else return this.#ask(playing ? 'play' : 'pause')
     }
-    if (got.playing === playing) this.#asked.met = true
-    else if (got.ended) return
-    else if (!this.#asked.met) {
+    if (got.ended && playing) return
+    if (got.playing !== playing && !this.#asked.met) {
       // The browser may want a click before it plays, or the player isn't ready yet.
       this.#setStatus('stuck')
       if (now - this.#asked.at > 2500) this.#ask(playing ? 'play' : 'pause')
       return
-    } else if (!got.buffering) return this.#publish({playing: got.playing, pos: got.pos, hold: ''}) // the user pressed the player's own button
-
-    if (seen && !got.buffering && !seen.buffering) {
-      const moved = got.pos - seen.pos - (seen.playing ? (now - seen.at) / 1000 : 0)
-      if (Math.abs(moved) > Math.max(1.5, player.tolerance)) return this.#publish({pos: got.pos, hold: ''}) // the user jumped
+    }
+    if (got.playing !== playing && !got.buffering) {
+      // The user pressed the player's own button.
+      this.#asked = {playing: got.playing, at: now, met: true}
+      return this.#publish({playing: got.playing, pos: got.pos, hold: ''})
     }
 
     if (this.#waitForMe(got, now)) return
@@ -215,7 +240,9 @@ export class Watch extends EventTarget {
     const off = got.pos - this.position
     // A connection that can't keep up would otherwise jump again and again without getting anywhere.
     const tolerance = player.tolerance * (this.#seeks.filter(t => t > now - 30_000).length >= 3 ? 4 : 1)
-    if (Math.abs(off) > (playing ? tolerance : Math.min(tolerance, 0.5))) return this.#ask('seek', this.position + (playing ? player.lead ?? 0 : 0))
+    if (Math.abs(off) > (playing ? tolerance : Math.min(tolerance, 0.5))) {
+      return this.#ask('seek', this.position + (playing ? player.lead ?? 0 : 0))
+    }
     player.rate?.(playing && Math.abs(off) > 0.05 ? (off > 0 ? 0.96 : 1.04) : 1)
   }
 
