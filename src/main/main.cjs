@@ -1,9 +1,12 @@
-const {app, BrowserWindow, Menu, Notification, desktopCapturer, ipcMain, nativeTheme, net, powerMonitor, powerSaveBlocker, protocol, session, shell} = require('electron')
+const {app, BrowserWindow, Menu, Notification, desktopCapturer, dialog, ipcMain, nativeTheme, net, powerMonitor, powerSaveBlocker, protocol, session, shell} = require('electron')
 const path = require('node:path')
 const os = require('node:os')
 const {pathToFileURL} = require('node:url')
+const backup = require('./backup.cjs')
 const {createBackground} = require('./background.cjs')
+const {createFiles} = require('./files.cjs')
 const {loadProfile, saveProfile} = require('./profile.cjs')
+const {createShares, plainName} = require('./shares.cjs')
 const {startUpdates} = require('./updates.cjs')
 
 const ORIGIN = 'app://opencall'
@@ -32,6 +35,8 @@ let blocker = null
 let updates = null
 let newVersion = null
 let background = null
+const files = createFiles()
+let shares = null
 let quitting = false
 const notices = new Map() // keeps shown notifications alive, so clicking them works
 
@@ -39,7 +44,7 @@ const fromApp = event => event.senderFrame?.url.startsWith(`${ORIGIN}/`)
 
 const csp = [
   "default-src 'self'",
-  "img-src 'self' data:",
+  "img-src 'self' data: blob:",
   "media-src 'self' blob: mediastream:",
   "style-src 'self'",
   `connect-src wss:${devRelays ? ' ws:' : ''}`,
@@ -48,8 +53,23 @@ const csp = [
   "frame-ancestors 'none'"
 ].join('; ')
 
+// Only pictures are ever shown inside OpenCall, and never as anything that could run code.
+const PICTURES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/avif', 'image/bmp'])
+const servePicture = async url => {
+  const type = url.searchParams.get('type')
+  if (!PICTURES.has(type)) return new Response('Not a picture', {status: 415})
+  try {
+    const headers = {'Content-Type': type, 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-store', 'Content-Security-Policy': "default-src 'none'"}
+    return new Response(await files.all(url.pathname.slice('/chat-file/'.length)), {headers})
+  } catch (err) {
+    console.warn('picture', err.message)
+    return new Response('Not found', {status: 404})
+  }
+}
+
 const serveApp = async request => {
   const url = new URL(request.url)
+  if (url.host === 'opencall' && url.pathname.startsWith('/chat-file/')) return servePicture(url)
   const file = path.normalize(path.join(DIST, url.pathname === '/' ? 'index.html' : decodeURIComponent(url.pathname)))
   if (url.host !== 'opencall' || !file.startsWith(DIST + path.sep)) return new Response('Not found', {status: 404})
   const res = await net.fetch(pathToFileURL(file).toString())
@@ -107,10 +127,43 @@ ipcMain.handle('update:install', event => {
   if (fromApp(event)) updates?.install()
 })
 
-ipcMain.handle('profile:load', event => (fromApp(event) ? loadProfile() : null))
-ipcMain.handle('profile:save', (event, profile) => {
-  if (fromApp(event)) return saveProfile(profile)
+const handle = (channel, act) => ipcMain.handle(channel, (event, ...args) => (fromApp(event) ? act(...args) : null))
+
+handle('profile:load', async () => {
+  const profile = await loadProfile()
+  if (profile?.secret) files.setSecret(profile.secret)
+  return profile
 })
+handle('profile:save', async profile => {
+  await saveProfile(profile)
+  files.setSecret(profile.secret)
+})
+
+handle('files:append', (id, index, data) => files.append(id, index, data))
+handle('files:read', (id, index) => files.read(id, index))
+handle('files:count', id => files.count(id))
+handle('files:remove', id => files.remove(id))
+handle('files:list', () => files.list())
+handle('files:save', async (id, name) => {
+  const {canceled, filePath} = await dialog.showSaveDialog(win, {defaultPath: path.join(app.getPath('downloads'), plainName(name))})
+  if (canceled || !filePath) return false
+  await files.saveAs(id, filePath)
+  return true
+})
+
+for (const act of ['add', 'stop', 'ready', 'read', 'begin', 'write', 'finish', 'forget', 'show']) {
+  handle(`shares:${act}`, (...args) => shares[act](...args))
+}
+
+handle('backup:status', () => backup.status())
+handle('backup:choose', async () => {
+  const {canceled, filePath} = await dialog.showSaveDialog(win, {
+    defaultPath: path.join(app.getPath('documents'), 'OpenCall.ocbackup'),
+    filters: [{name: 'OpenCall-sikkerhedskopi', extensions: ['ocbackup']}]
+  })
+  return canceled || !filePath ? null : filePath
+})
+handle('backup:write', (file, bytes, profile) => backup.write(file, bytes, profile))
 ipcMain.handle('background:set', (event, change) => {
   if (fromApp(event)) return background.set(change)
 })
@@ -189,6 +242,7 @@ else {
       })
     })
 
+    shares = createShares()
     background = createBackground({open: showWindow, icon: path.join(DIST, 'icon.png')})
     createWindow({hidden: process.argv.includes('--hidden') && background.staysOpen()})
     powerMonitor.on('resume', () => win?.webContents.send('computer:awake'))

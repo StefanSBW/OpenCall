@@ -39,3 +39,9 @@ export const SCREEN_MODES = {
   sharp: {fps: 30, bitrate: 15_000_000, hint: 'detail'},
   smooth: {fps: 60, bitrate: 25_000_000, hint: 'motion'}
 }
+
+export const FILE_ICE_WAIT_MS = 2500
+export const PICTURE_MAX = 25 * 1024 * 1024 // larger ones are shared as files instead
+export const PICTURE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/avif', 'image/bmp']
+// While the sender is in a call, files leave most of the line to sound and picture.
+export const FILE_RATE_IN_CALL = 500_000 // bytes per second

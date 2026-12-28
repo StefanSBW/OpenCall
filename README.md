@@ -18,10 +18,13 @@ Når vinduet lukkes, kører OpenCall videre ved uret, så andre kan ringe. Det k
 
 ## Sådan hænger det sammen
 
-- **Profilen** er en hemmelig nøgle i `%APPDATA%/OpenCall/profile.json`. Windows krypterer den til den bruger, der er logget ind, så en kopi af filen ikke kan bruges på en anden computer. Kontaktkoden er den tilhørende offentlige nøgle. Går computeren tabt, skal man oprette en ny profil og tilføjes igen.
+- **Profilen** er en hemmelig nøgle i `%APPDATA%/OpenCall/profile.json`. Windows krypterer den til den bruger, der er logget ind, så en kopi af filen ikke kan bruges på en anden computer. Kontaktkoden er den tilhørende offentlige nøgle. Går computeren tabt, skal man bruge sin sikkerhedskopi eller oprette en ny profil.
 - **Beskeder, online-status og opkaldsanmodninger** går krypteret gennem flere gratis Nostr-servere på én gang, ikke direkte. Kun modtageren kan læse dem. Serverne kan se IP-adresser, og hvilken nøgle der modtager noget, men ikke indholdet eller hvem der sendte det.
 - **Er modtageren offline,** bliver serverne bedt om at gemme beskeden i 30 dage. Det er de ikke forpligtet til, så afsenderens program sender den igen, indtil modtagerens program har bekræftet den.
-- **Samtalerne** gemmes ukrypteret i programmets mappe på hver computer.
+- **Samtalerne** ligger krypteret (AES-256) i programmets mappe på hver computer, med en nøgle lavet ud fra profilens hemmelige nøgle. Tidspunkter og kontaktkoder ligger ukrypteret. Det beskytter en stjålet disk eller en kopi af mappen, men ikke mod en, der sidder ved computeren med din Windows-bruger åben.
+- **Sikkerhedskopien** (`.ocbackup`) rummer profil, kontakter og samtaler og kan kun åbnes med gendannelsesnøglen. Den opdateres én gang i døgnet, når OpenCall kører. Brug kun profilen på én computer ad gangen.
+- **Billeder i chatten** hentes direkte fra afsenderen, når begge er online. De ligger krypteret i programmets mappe og slettes efter 30 dage, hvis man ikke vælger andet.
+- **Delte filer** bliver liggende på afsenderens computer. De udvalgte kontakter henter dem direkte derfra, og en afbrudt overførsel fortsætter, hvor den slap. Er filen ændret siden, skal den deles igen. Under et opkald begrænses hastigheden, så lyd og billede går først.
 
 - **At finde hinanden i et opkald:** Et opkald er et rum med en hemmelig kode, som følger med anmodningen. Alle med koden mødes gennem gratis, offentlige Nostr-servere (biblioteket Trystero). Beskederne er krypteret med rumkoden, så serverne ikke kan læse navne, adresser eller koden.
 - **Opkaldet:** Lyd og video går krypteret direkte mellem deltagerne med WebRTC. Alle sender til alle, så upload stiger med antallet af deltagere.
@@ -58,6 +61,7 @@ Kræver Node.js 22 eller nyere.
     npm start              # start programmet
     npm test               # små, hurtige tests
     npm run test:e2e       # tre rigtige programmer, der skriver og ringer (Linux: brug xvfb-run)
+    npm run test:files     # billeder, delte filer, kryptering og sikkerhedskopi
     npm run test:screen    # deler en rigtig skærm
     npm run test:quality   # måler opløsning, bitrate og stereolyd (kræver Chrome)
     npm run dist           # bygger installationsfilen i release/
@@ -68,6 +72,7 @@ Kræver Node.js 22 eller nyere.
 - `src/renderer/session.js` er opkaldet: hvem er med, og hvad er deres status.
 - `src/renderer/link.js` er den direkte forbindelse til én person.
 - `src/renderer/people.js` er kontakter og chat, og `ringer.js` er opkaldsanmodninger. Begge testes uden net i `test/people.test.mjs`.
+- `src/renderer/files.js` og `transfer.js` er billeder og delte filer. `vault.js` og `db.js` er krypteringen på computeren og sikkerhedskopien.
 - `src/renderer/mailbox.js` og `envelope.js` er forbindelsen til serverne og krypteringen.
 - `src/renderer/app.js` binder det hele sammen. `call.js`, `talk.js` og `tile.js` er brugerfladen.
 

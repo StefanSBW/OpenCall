@@ -2,6 +2,8 @@ import {MAILBOX_RELAYS} from './config.js'
 import {callEvents, currentCall, endCall, enterCall, hasGuest, inThisCall, openSettings, setGuest} from './call.js'
 import {openDb} from './db.js'
 import {contactCode, parseContactCode} from './envelope.js'
+import {Files} from './files.js'
+import {FilesView, sizeText} from './files-view.js'
 import {icons} from './icons.js'
 import {Mailbox} from './mailbox.js'
 import {cleanName, cleanPicture, People} from './people.js'
@@ -11,6 +13,7 @@ import {ringTone} from './sound.js'
 import {nameOf, TalkView} from './talk.js'
 import {$, choosePicture, copyFrom, make, notify, prefs, savePrefs, setAvatar} from './ui.js'
 import {generateSecretKey, getPublicKey} from 'nostr-tools/pure'
+import {newRecoveryKey, openBackup, parseRecoveryKey, sealBackup} from './vault.js'
 import {bytesToHex, hexToBytes} from 'nostr-tools/utils'
 
 const WEEK = 7 * 86_400_000
@@ -37,6 +40,50 @@ const pictureButton = (id, nameField) => {
       button.value = picture
       draw()
     }
+  }
+}
+
+// ---------- Restoring ----------
+
+const openRestore = () => {
+  $('restore-form').reset()
+  $('restore-error').hidden = true
+  $('restore').showModal()
+}
+$('welcome-restore').onclick = openRestore
+$('profile-restore').onclick = () => {
+  $('profile').close()
+  openRestore()
+}
+$('restore-form').onsubmit = async e => {
+  e.preventDefault()
+  const fail = text => {
+    $('restore-error').textContent = text
+    $('restore-error').hidden = false
+  }
+  $('restore-error').hidden = true
+  const key = parseRecoveryKey($('restore-key').value)
+  if (!key) return fail('Nøglen skal være 24 tegn. Tjek, at hele nøglen er med.')
+  $('restore-start').disabled = true
+  try {
+    const content = await openBackup(key, new Uint8Array(await $('restore-file').files[0].arrayBuffer()))
+    const {name, picture, secret} = content.profile
+    const bytes = hexToBytes(secret)
+    const db = await openDb(getPublicKey(bytes), bytes)
+    await db.import(content)
+    await db.close()
+    // The profile comes last, so a restore that is cut short changes nothing.
+    await window.desktop.saveProfile({name: cleanName(name), picture: cleanPicture(picture), secret, recovery: key})
+    location.reload()
+  } catch (err) {
+    console.warn('restore', err)
+    fail(
+      err.message === 'wrong-key' ? 'Nøglen passer ikke til filen.'
+      : err.message === 'not-a-backup' ? 'Filen er ikke en sikkerhedskopi fra OpenCall.'
+      : 'Sikkerhedskopien kunne ikke læses.'
+    )
+  } finally {
+    $('restore-start').disabled = false
   }
 }
 
@@ -69,7 +116,8 @@ const createProfile = unreadable =>
   })
 
 const saved = await window.desktop.loadProfile()
-const {secret, ...shown} = saved?.secret ? saved : await createProfile(saved?.unreadable)
+const {secret, recovery: savedRecovery, ...shown} = saved?.secret ? saved : await createProfile(saved?.unreadable)
+let recovery = savedRecovery ?? ''
 const secretBytes = hexToBytes(secret)
 const profile = {...shown, key: getPublicKey(secretBytes)}
 const ownCode = contactCode(profile.key)
@@ -95,7 +143,7 @@ $('profile-form').onsubmit = async e => {
   if (!name) return
   const next = {name, picture: profilePicture.get()}
   try {
-    await window.desktop.saveProfile({...next, secret})
+    await window.desktop.saveProfile({...next, secret, recovery})
   } catch (err) {
     console.error(err)
     return notify('Profilen kunne ikke gemmes på computeren. Prøv igen.')
@@ -109,8 +157,11 @@ $('profile-form').onsubmit = async e => {
 
 // ---------- Contacts ----------
 
-const people = new People({db: await openDb(profile.key), profile})
+const db = await openDb(profile.key, secretBytes)
+const people = new People({db, profile})
 await people.load()
+const files = new Files({people, db, inCall: () => Boolean(currentCall()), days: () => Number(prefs.days)})
+await files.load()
 
 const lastOnline = `online-${profile.key.slice(0, 16)}`
 const mailbox = new Mailbox({
@@ -150,6 +201,7 @@ mailbox.connect(env.devRelays ?? MAILBOX_RELAYS)
 
 setInterval(() => {
   people.tick()
+  files.pump()
   showConnection()
   if (mailbox.open) localStorage.setItem(lastOnline, String(Date.now()))
 }, 5000)
@@ -161,7 +213,45 @@ addEventListener('pagehide', () => {
   if (!resuming) ringer.cancel()
 })
 
-const talk = new TalkView(people)
+// ---------- Files ----------
+
+const shareWith = async (picked, keys) => {
+  const failed = []
+  for (const file of picked) if (!(await files.share(file, keys))) failed.push(file.name)
+  if (failed.length) notify(`${failed.join(', ')} kunne ikke deles. Mapper og tomme filer kan ikke deles.`)
+  if (failed.length < picked.length) showFiles()
+}
+const pickReceivers = async picked => {
+  const keys = await choosePeople({title: picked.length === 1 ? `Hvem må hente ${picked[0].name}?` : `Hvem må hente de ${picked.length} filer?`, button: 'Del'})
+  if (keys.length) shareWith(picked, keys)
+}
+
+const talk = new TalkView({people, files, share: shareWith})
+const showFiles = () => {
+  talk.show(null)
+  $('home-inner').classList.add('filing')
+  filesView.render()
+}
+const filesView = new FilesView({files, people, pick: pickReceivers, back: () => talk.show(null)})
+$('open-files').onclick = showFiles
+addEventListener('focus', () => filesView.render())
+files.addEventListener('offered', ({detail: {file}}) =>
+  window.desktop.notify({title: `${nameOf(people.contacts.get(file.contact))} deler en fil`, body: `${file.name} · ${sizeText(file.size)}`, talk: 'files'}))
+files.addEventListener('failed', ({detail: {file, full}}) =>
+  notify(full ? `Der er ikke plads til ${file.name} på computeren.` : `${file.name} kunne ikke gemmes på computeren.`))
+setInterval(() => files.sweep(), 3_600_000)
+
+// Files can be dropped on a chat or on the file list. Anywhere else, nothing happens.
+for (const [id, drop] of [['talk', picked => talk.attach(picked)], ['files', pickReceivers]]) {
+  const hasFiles = e => e.dataTransfer.types.includes('Files')
+  $(id).ondragover = e => hasFiles(e) && $(id).classList.add('dropping')
+  $(id).ondragleave = e => !$(id).contains(e.relatedTarget) && $(id).classList.remove('dropping')
+  $(id).ondrop = e => {
+    $(id).classList.remove('dropping')
+    drop([...e.dataTransfer.files])
+  }
+}
+for (const type of ['dragover', 'drop']) addEventListener(type, e => e.dataTransfer.types.includes('Files') && e.preventDefault())
 
 const drawUnread = () => {
   const {unread} = people
@@ -173,12 +263,16 @@ const drawUnread = () => {
 people.addEventListener('change', drawUnread)
 people.addEventListener('message', ({detail: {contact, message, isNew}}) => {
   if (!isNew || message.mine) return
-  const body = message.kind === 'text' ? message.text : 'Ubesvaret opkald'
+  const body = message.kind === 'text' ? message.text : message.kind === 'picture' ? 'Sendte et billede' : 'Ubesvaret opkald'
   window.desktop.notify({title: nameOf(people.contacts.get(contact)), body, talk: contact})
 })
 people.addEventListener('request', ({detail: {contact}}) =>
   window.desktop.notify({title: contact.name, body: 'Vil være din kontakt', talk: contact.key}))
 window.desktop.onOpenTalk(key => {
+  if (key === 'files') {
+    if (currentCall()) document.body.classList.add('panel')
+    return showFiles()
+  }
   if (!people.accepted(key)) return
   if (currentCall()) document.body.classList.add('panel')
   talk.show(key)
@@ -329,33 +423,45 @@ const ringOpen = video => {
 
 // ---------- Choosing who to call ----------
 
-const openInviter = () => {
-  const free = [...people.contacts.values()]
-    .filter(c => c.state === 'accepted' && !inThisCall(c.key) && !hasGuest(c.key))
-    .sort((a, b) => people.online(b.key) - people.online(a.key) || nameOf(a).localeCompare(nameOf(b), 'da'))
-  $('inviter').querySelector('h2').textContent = currentCall() ? 'Hvem skal med i opkaldet?' : 'Hvem vil du ringe til?'
-  $('invitees').replaceChildren(...free.map(contact => {
-    const label = make('label', 'contact')
-    const box = Object.assign(make('input'), {type: 'checkbox', value: contact.key})
-    const avatar = make('span', 'avatar')
-    setAvatar(avatar, {...contact, name: nameOf(contact)})
-    const lines = make('span', 'lines')
-    lines.append(make('b', '', nameOf(contact)), make('small', '', people.online(contact.key) ? 'Online' : 'Offline'))
-    label.append(avatar, lines, box)
-    return label
+/** Asks the user to pick contacts. Resolves to their keys, or an empty list. */
+const choosePeople = ({title, button, leaveOut = () => false, none = 'Du har ingen kontakter endnu.'}) =>
+  new Promise(resolve => {
+    const dialog = $('inviter')
+    const free = [...people.contacts.values()]
+      .filter(c => c.state === 'accepted' && !leaveOut(c.key))
+      .sort((a, b) => people.online(b.key) - people.online(a.key) || nameOf(a).localeCompare(nameOf(b), 'da'))
+    dialog.querySelector('h2').textContent = title
+    $('invite-ring').textContent = button
+    $('invitees').replaceChildren(...free.map(contact => {
+      const label = make('label', 'contact')
+      const box = Object.assign(make('input'), {type: 'checkbox', value: contact.key})
+      const avatar = make('span', 'avatar')
+      setAvatar(avatar, {...contact, name: nameOf(contact)})
+      const lines = make('span', 'lines')
+      lines.append(make('b', '', nameOf(contact)), make('small', '', people.online(contact.key) ? 'Online' : 'Offline'))
+      label.append(avatar, lines, box)
+      return label
+    }))
+    if (!free.length) $('invitees').append(make('p', 'hint', none))
+    const chosen = () => [...$('invitees').querySelectorAll('input:checked')].map(b => b.value)
+    let result = []
+    $('invite-ring').disabled = true
+    $('invitees').onchange = () => ($('invite-ring').disabled = !chosen().length)
+    $('invite-ring').onclick = () => {
+      result = chosen()
+      dialog.close()
+    }
+    dialog.onclose = () => resolve(result)
+    dialog.showModal()
+  })
+
+$('new-call').onclick = $('invite').onclick = async () =>
+  call(await choosePeople({
+    title: currentCall() ? 'Hvem skal med i opkaldet?' : 'Hvem vil du ringe til?',
+    button: 'Ring op',
+    leaveOut: key => inThisCall(key) || hasGuest(key),
+    none: currentCall() ? 'Alle dine kontakter er allerede med.' : undefined
   }))
-  if (!free.length) $('invitees').append(make('p', 'hint', currentCall() ? 'Alle dine kontakter er allerede med.' : 'Du har ingen kontakter endnu.'))
-  $('invite-ring').disabled = true
-  $('inviter').showModal()
-}
-const chosen = () => [...$('invitees').querySelectorAll('input:checked')].map(b => b.value)
-$('invitees').onchange = () => ($('invite-ring').disabled = !chosen().length)
-$('invite-ring').onclick = () => {
-  const keys = chosen()
-  $('inviter').close()
-  call(keys)
-}
-$('new-call').onclick = $('invite').onclick = openInviter
 
 // ---------- Room codes ----------
 
@@ -378,13 +484,75 @@ $('join-form').onsubmit = async e => {
   $('room').close()
 }
 
+// ---------- Backup ----------
+
+const BACKUP_EVERY = 86_400_000
+const backupIsOurs = saved => saved?.profile === profile.key
+
+const writeBackup = async file => {
+  const content = {profile: {name: profile.name, picture: profile.picture, secret}, ...(await db.export())}
+  return window.desktop.backup.write(file, await sealBackup(recovery, content), profile.key)
+}
+const drawBackup = async () => {
+  const saved = await window.desktop.backup.status()
+  const late = backupIsOurs(saved) && Date.now() - saved.at > 7 * BACKUP_EVERY
+  const when = backupIsOurs(saved) && new Intl.DateTimeFormat('da', {dateStyle: 'long', timeStyle: 'short'}).format(saved.at)
+  $('backup-status').textContent = when ? `Senest gemt ${when} i ${saved.file}` : 'Du har ingen sikkerhedskopi endnu.'
+  $('backup-hint').hidden = backupIsOurs(saved) ? !late : prefs.noBackupHint || ![...people.contacts.values()].some(c => c.state === 'accepted')
+  $('backup-hint').querySelector('p').textContent = late
+    ? 'Din sikkerhedskopi er ikke blevet opdateret i over en uge. Er USB-stikket eller mappen væk?'
+    : 'Uden en sikkerhedskopi mister du profil og samtaler, hvis computeren går i stykker.'
+  $('hint-open').textContent = late ? 'Se sikkerhedskopi' : 'Lav sikkerhedskopi'
+  $('hint-close').hidden = late
+}
+const refreshBackup = async () => {
+  const saved = await window.desktop.backup.status()
+  if (recovery && backupIsOurs(saved) && Date.now() - saved.at > BACKUP_EVERY) await writeBackup(saved.file).catch(err => console.warn('backup', err.message))
+  drawBackup()
+}
+const openBackupDialog = async () => {
+  if (!recovery) {
+    const made = newRecoveryKey()
+    // Saved first, so a key the user writes down is always the one in use.
+    await window.desktop.saveProfile({name: profile.name, picture: profile.picture, secret, recovery: made})
+    recovery = made
+  }
+  $('recovery-key').value = recovery
+  await drawBackup()
+  $('settings').close()
+  $('backup').showModal()
+}
+$('open-backup').onclick = $('hint-open').onclick = () =>
+  openBackupDialog().catch(err => {
+    console.error(err)
+    notify('Nøglen kunne ikke gemmes på computeren. Prøv igen.')
+  })
+$('hint-close').onclick = () => {
+  savePrefs({noBackupHint: true})
+  drawBackup()
+}
+$('copy-recovery').onclick = e => copyFrom(e.currentTarget, recovery)
+$('save-backup').onclick = async () => {
+  const file = await window.desktop.backup.choose()
+  if (!file) return
+  try {
+    await writeBackup(file)
+    await drawBackup()
+  } catch (err) {
+    console.warn('backup', err)
+    $('backup-status').textContent = 'Filen kunne ikke gemmes der. Vælg et andet sted.'
+  }
+}
+people.addEventListener('change', () => $('backup-hint').hidden && !prefs.noBackupHint && drawBackup())
+setInterval(refreshBackup, 3_600_000)
+
 // ---------- Everything else ----------
 
 for (const [id, icon] of [['open-settings', 'settings'], ['call-settings', 'settings'], ['invite', 'addPerson']]) $(id).innerHTML = icons[icon]
 $('toggle-panel').insertAdjacentHTML('afterbegin', icons.chat)
-for (const [id, icon, text] of [['add-contact', 'addPerson', 'Tilføj kontakt'], ['new-call', 'people', 'Nyt opkald'], ['open-room', 'key', 'Rumkode']]) {
-  $(id).innerHTML = icons[icon]
-  $(id).append(text)
+for (const [id, icon, text] of [['open-files', 'shared', 'Filer'], ['add-contact', 'addPerson', 'Tilføj kontakt'], ['new-call', 'people', 'Nyt opkald'], ['open-room', 'key', 'Rumkode']]) {
+  $(id).insertAdjacentHTML('afterbegin', icons[icon])
+  $(id).querySelector('svg').after(text)
 }
 $('toggle-panel').onclick = () => {
   document.body.classList.toggle('panel')
@@ -398,7 +566,13 @@ const drawBackground = ({supported, stay, start}) => {
 }
 $('open-settings').onclick = $('call-settings').onclick = async () => {
   drawBackground((await window.desktop.env()).background)
+  $('set-days').value = String(prefs.days)
+  $('pictures-used').textContent = `Billederne fylder ${sizeText(await files.used())} på din computer. Dem, du har gemt et andet sted, bliver aldrig slettet.`
   openSettings()
+}
+$('set-days').onchange = e => {
+  savePrefs({days: Number(e.target.value)})
+  files.sweep()
 }
 $('set-stay').onchange = e => window.desktop.setBackground({stay: e.target.checked})
 $('set-start').onchange = e => window.desktop.setBackground({start: e.target.checked})
@@ -418,6 +592,7 @@ showUpdate(env.newVersion)
 window.desktop.onUpdate(showUpdate)
 
 $('app').hidden = false
+refreshBackup()
 showConnection()
 drawUnread()
 
