@@ -4,6 +4,7 @@ import {KEPT, LIVE, seal, unseal} from './envelope.js'
 const PING_MS = 45_000
 const PONG_MS = 15_000
 const OK_MS = 10_000
+const COPIES = 2 // a single relay may forget what it has promised to hold
 const AGAIN_MS = 15_000
 const RETRY_MS = [1000, 3000, 10_000, 30_000, 60_000]
 
@@ -114,8 +115,10 @@ class Relay {
           this.#subscribe()
           this.#box.opened(this)
         }
-      } else if (b === true) this.#box.taken(a)
-      else console.warn('Relay', this.#url, 'refused a message:', c)
+      } else {
+        if (b !== true) console.warn('Relay', this.#url, 'refused a message:', c)
+        this.#box.answered(this, a, b === true)
+      }
     } else if (type === 'AUTH' && typeof a === 'string') {
       const event = this.#box.sign({kind: 22242, tags: [['relay', this.#url], ['challenge', a]], content: ''})
       this.#authEvent = event.id
@@ -135,7 +138,7 @@ export class Mailbox {
   #key
   #relays = []
   #seen = new Set()
-  #waiting = new Map() // event id → {event, done, until}
+  #waiting = new Map() // event id → {event, answered}
   #events
   #since
   total = 0
@@ -167,18 +170,25 @@ export class Mailbox {
 
   /**
    * Sends {id, type, data, at}. With `days`, the relays hold it for someone who is offline.
-   * Resolves to true once a relay has taken it.
+   * Resolves to true once a relay has taken it, or two of them if it is to be held.
    */
   send(to, message, {days = 0} = {}) {
     const event = seal(this.#secret, to, message, {kind: days ? KEPT : LIVE, days})
     return new Promise(resolve => {
-      const timer = setTimeout(() => finish(false), OK_MS)
-      const finish = ok => {
+      const answers = new Map() // relay → did it take the message?
+      const copies = () => [...answers.values()].filter(Boolean).length
+      const finish = () => {
         clearTimeout(timer)
         this.#waiting.delete(event.id)
-        resolve(ok)
+        resolve(copies() > 0)
       }
-      this.#waiting.set(event.id, {event, taken: () => finish(true)})
+      const timer = setTimeout(finish, OK_MS)
+      const answered = (relay, ok) => {
+        answers.set(relay, ok)
+        const all = this.#relays.every(r => !r.open || answers.has(r))
+        if (copies() >= (days ? COPIES : 1) || (all && copies())) finish()
+      }
+      this.#waiting.set(event.id, {event, answered})
       for (const relay of this.#relays) relay.send(['EVENT', event])
     })
   }
@@ -202,8 +212,8 @@ export class Mailbox {
     this.#events.onStatus(this.open, this.total)
   }
 
-  taken(id) {
-    this.#waiting.get(id)?.taken()
+  answered(relay, id, ok) {
+    this.#waiting.get(id)?.answered(relay, ok)
   }
 
   received(event) {

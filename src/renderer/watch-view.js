@@ -206,7 +206,7 @@ export class WatchView {
       onError: code => {
         this.#error =
           code === 'offline' ? 'Kan ikke nå YouTube. Tjek internetforbindelsen.'
-          : code === 101 || code === 150 ? 'Den, der har lagt videoen op, tillader ikke, at den vises her. Åbn den på youtube.com, og brug udvidelsen.'
+          : code === 101 || code === 150 ? 'YouTube vil ikke vise videoen her. Åbn den på youtube.com, og brug udvidelsen.'
           : `YouTube kan ikke vise videoen (fejl ${code}).`
         this.#draw()
       }
