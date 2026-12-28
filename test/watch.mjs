@@ -149,7 +149,9 @@ try {
 
     // ---------- Streaming services ----------
     await anna.page.click('#toggle-watch')
-    assert.ok(await anna.page.isVisible('#watch-install'))
+    assert.ok((await anna.page.isVisible('#watch-install')) && !(await anna.page.isVisible('#watch-connected')))
+    await anna.page.click('#watch-folder')
+    await until('the folder with the extension can be copied', async () => (await anna.app.evaluate(({clipboard}) => clipboard.readText())).endsWith('browser-udvidelse'))
     await shot(anna, 'w5-install')
     const ports = await Promise.all([anna, bo].map(p => p.page.evaluate(() => window.desktop.watch.start().then(r => r.port))))
     assert.notEqual(ports[0], ports[1])

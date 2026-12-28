@@ -54,10 +54,10 @@ export const shot = (p, file) => shots && (p.page ?? p).screenshot({path: join(s
 export const withApps = async test => {
   const apps = []
   const relay = await startRelay()
-  const launch = async (name, {folder, sound, args = []} = {}) => {
+  const launch = async (name, {folder, sound, args = [], from = root} = {}) => {
     const profile = folder ?? (await tempFolder())
     const app = await _electron.launch({
-      args: [root, `--user-data-dir=${profile}`, '--no-sandbox', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--disable-gpu', ...(sound ? [`--use-file-for-fake-audio-capture=${sound}`] : []), ...args],
+      args: [from, `--user-data-dir=${profile}`, '--no-sandbox', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--disable-gpu', ...(sound ? [`--use-file-for-fake-audio-capture=${sound}`] : []), ...args],
       env: {...process.env, OPENCALL_RELAYS: relay.url, NODE_OPTIONS: ''}
     })
     const page = await app.firstWindow()

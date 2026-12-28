@@ -331,6 +331,9 @@ progress::-webkit-progress-value { background: var(--accent); border-radius: 3px
 
 #notice { inset: 72px 0 auto; margin: 0 auto; width: fit-content; max-width: min(560px, calc(100vw - 40px)); padding: 10px 16px; border-radius: 8px; color: var(--text); background: var(--raised); border: 1px solid #454d53; box-shadow: 0 6px 24px rgb(0 0 0 / .4); }
 
+/* In a call there is something at the top to look at. */
+.calling #notice { inset: auto 0 84px; }
+
 /* Dialogs */
 dialog { width: min(440px, calc(100vw - 32px)); max-height: calc(100vh - 32px); padding: 22px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--text); overflow: auto; }
 dialog[open], dialog form { display: grid; gap: 12px; }

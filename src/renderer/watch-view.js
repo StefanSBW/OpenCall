@@ -1,7 +1,7 @@
 import {icons} from './icons.js'
 import {FilePlayer, SitePlayer, YouTubePlayer} from './players.js'
 import {matchSite, SITES, youtubeId} from './sites.js'
-import {$, make, notify} from './ui.js'
+import {$, copyFrom, make, notify} from './ui.js'
 import {Watch} from './watch.js'
 
 export const clock = seconds => {
@@ -77,7 +77,7 @@ export class WatchView {
       $('film-file').value = ''
       if (file) this.#pickFile(file)
     }
-    $('watch-folder').onclick = () => window.desktop.watch.folder()
+    $('watch-folder').onclick = async e => copyFrom(e.target, await window.desktop.watch.folder())
     this.#port = window.desktop.watch.start().then(({port, connected: n}) => {
       connected = n
       this.#drawBrowser()
@@ -108,8 +108,8 @@ export class WatchView {
   choose() {
     $('watch-error').hidden = true
     $('watch-address').value = ''
-    this.#drawBrowser()
     $('watcher').showModal()
+    this.#drawBrowser()
   }
 
   close() {

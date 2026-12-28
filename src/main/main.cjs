@@ -153,7 +153,7 @@ handle('hotkeys:cancel', () => hotkeys?.cancel())
 // Starts the first time somebody wants to watch something together.
 handle('watch:start', async () => ({port: await bridge.start(), connected: bridge.connected()}))
 handle('watch:browser', message => bridge.send(message))
-handle('watch:folder', () => shell.showItemInFolder(path.join(extension.folder, 'manifest.json')))
+handle('watch:folder', () => extension.folder)
 handle('watch:open', url => {
   if (typeof url === 'string' && /^https:\/\//.test(url)) return shell.openExternal(url)
 })
