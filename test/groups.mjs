@@ -36,6 +36,10 @@ await withApps(async ({launch}) => {
   await bo.page.locator('#text').pressSequentially('Hvad skal vi se i aften, @a')
   await until('others see that Bo is writing', async () => (await carl.page.textContent('#typing')) === 'Bo skriver…')
   await until('Anna is suggested', () => bo.page.isVisible('#mentions'))
+  // What the page sees when another window comes to the front. The field still has the cursor when Bo is back.
+  await bo.page.$eval('#text', el => el.dispatchEvent(new FocusEvent('blur')))
+  await bo.page.waitForTimeout(400)
+  assert.ok(await bo.page.isVisible('#mentions'), 'and still is after looking at another window')
   await bo.page.press('#text', 'Enter')
   assert.equal(await bo.page.inputValue('#text'), 'Hvad skal vi se i aften, @Anna ')
   await bo.page.press('#text', 'Enter')

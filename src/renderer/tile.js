@@ -183,7 +183,7 @@ export class Tile {
     this.#sound?.setDeaf(deaf)
   }
 
-  /** The ring stays on briefly after a sound, so it doesn't flicker between words. */
+  /** The ring stays on briefly after the last sound, so it doesn't flicker between words. */
   setSpeaking(on) {
     if (on) this.#lastSound = performance.now()
     this.el.classList.toggle('speaking', performance.now() - this.#lastSound < 400)

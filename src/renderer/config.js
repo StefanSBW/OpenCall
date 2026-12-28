@@ -26,6 +26,8 @@ export const ICE_SERVERS = [
 ]
 
 export const MIC_BITRATE = 128_000
+// Someone's ring lights up for sounds louder than this: about -50 dB, which is quieter than most keyboards.
+export const AUDIBLE = 0.003
 export const SCREEN_AUDIO_BITRATE = 256_000
 export const START_BITRATE_KBPS = 4000
 

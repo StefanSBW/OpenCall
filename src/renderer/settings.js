@@ -1,7 +1,8 @@
-import {callEvents, currentCall, deviceChanged, deviceError} from './call.js'
+import {callEvents, callVoice, currentCall, deviceChanged, deviceError} from './call.js'
 import {sizeText} from './files-view.js'
 import {listDevices, openCamera} from './media.js'
 import {NEWS, newsSince} from './news.js'
+import {Scope} from './scope.js'
 import {testTone} from './sound.js'
 import {$, make, prefs, savePrefs} from './ui.js'
 import {openVoice} from './voice.js'
@@ -45,18 +46,20 @@ const testButton = (id, what, open) => {
   }
 }
 let trying = null // the microphone that is being tried
+let following = null
+/** Shows the microphone that is being tried, or the one in the call, which needs no trying. */
+const followMic = () => {
+  const inCall = callVoice()
+  $('test-mic').hidden = Boolean(inCall) && !trying
+  scope.follow(following ? (trying ?? inCall) : null)
+}
 testButton('test-mic', 'mikrofon', async () => {
   const voice = (trying = await openVoice(prefs))
-  $('mic-level').hidden = false
-  const timer = setInterval(() => {
-    $('mic-level').value = Math.min(1, voice.level() * 6)
-    $('mic-level').classList.toggle('shut', !voice.open())
-  }, 60)
+  followMic()
   return () => {
-    clearInterval(timer)
     voice.stop()
     if (trying === voice) trying = null
-    $('mic-level').hidden = true
+    followMic()
   }
 })
 testButton('test-cam', 'kamera', async () => {
@@ -77,12 +80,16 @@ const showTab = name => {
   stopTest()
   window.desktop.hotkeys.cancel()
   $('test-error').hidden = true
+  clearInterval(following)
+  // The call's microphone is replaced when it has to be opened again.
+  following = name === 'media' ? setInterval(followMic, 200) : null
   for (const tab of tabs) {
     const on = tab.dataset.tab === name
     tab.setAttribute('aria-selected', String(on))
     tab.tabIndex = on ? 0 : -1
     $(tab.getAttribute('aria-controls')).hidden = !on
   }
+  followMic()
 }
 for (const tab of tabs) tab.onclick = () => showTab(tab.dataset.tab)
 dialog.querySelector('[role=tablist]').onkeydown = e => {
@@ -127,15 +134,23 @@ const voiceChanged = change => {
 const drawVoice = () => {
   $('gain-value').textContent = `${prefs.gain} %`
   $('gate-value').textContent = prefs.gate ? `${prefs.gate - 80} dB` : 'Fra'
+  scope.draw()
 }
+/** Moves a slider's value. Going to or from the neutral setting restarts the microphone, so that waits until the user lets go. */
+const slideVoice = change => {
+  savePrefs(change)
+  drawVoice()
+  trying?.adjust(prefs)
+  callVoice()?.adjust(prefs)
+}
+const scope = new Scope((gate, done) => {
+  $('set-gate').value = String(gate)
+  slideVoice({gate})
+  if (done) voiceChanged({})
+})
 $('set-noise').onchange = e => voiceChanged({noise: e.target.value})
 for (const name of ['gain', 'gate']) {
-  $(`set-${name}`).oninput = e => {
-    // Going to or from the neutral setting restarts the microphone, so that waits until the user lets go.
-    savePrefs({[name]: Number(e.target.value)})
-    drawVoice()
-    trying?.adjust(prefs)
-  }
+  $(`set-${name}`).oninput = e => slideVoice({[name]: Number(e.target.value)})
   $(`set-${name}`).onchange = () => voiceChanged({})
 }
 $('set-upload').onchange = e => {
@@ -231,9 +246,13 @@ export const openSettings = async (files, tab) => {
   drawUpdate(update)
   showTab(tab)
   if (!dialog.open) dialog.showModal()
+  scope.draw() // it has no size before
 }
 dialog.addEventListener('close', () => {
   stopTest()
+  clearInterval(following)
+  following = null
+  followMic()
   window.desktop.hotkeys.cancel()
 })
 window.desktop.onHidden(() => dialog.close()) // never keep a camera or microphone on behind a closed window
@@ -249,7 +268,7 @@ const drawUpdate = next => {
   const {state, version, percent, at} = update
   const ready = state === 'ready'
   const inCall = Boolean(currentCall())
-  // The offer in the contact list is hidden by a call, so an update never interrupts one.
+  // A call hides the offer in the contact list, so an update never interrupts one.
   $('update').hidden = !ready
   if (ready) $('update').textContent = `Genstart og opdatér til ${version}`
   $('update-status').textContent =

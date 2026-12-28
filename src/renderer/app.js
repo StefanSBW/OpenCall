@@ -273,13 +273,19 @@ const pickReceivers = async picked => {
 
 const talk = new TalkView({
   people, files, calls,
-  actions: {share: shareWith, joinGroup: key => joinGroup(key), menu: key => talkMenu(key), watch: () => (currentCall() ? watchTogether : null)}
+  actions: {open: key => reveal(() => talk.show(key)), share: shareWith, joinGroup: key => joinGroup(key), menu: key => talkMenu(key), watch: () => (currentCall() ? watchTogether : null)}
 })
-const showFiles = () => {
-  talk.show(null)
-  $('home-inner').classList.add('filing')
-  filesView.render()
+/** In a call, chats and files are beside it, where they may be closed. */
+const reveal = show => {
+  if (currentCall()) document.body.classList.add('panel')
+  return show()
 }
+const showFiles = () =>
+  reveal(() => {
+    talk.show(null)
+    $('home-inner').classList.add('filing')
+    filesView.render()
+  })
 const filesView = new FilesView({files, people, pick: pickReceivers, back: () => talk.show(null)})
 $('open-files').onclick = showFiles
 addEventListener('focus', () => filesView.render())
@@ -320,13 +326,8 @@ people.addEventListener('grouped', ({detail: {group, by}}) =>
   tell({title: nameOf(group), body: `${personOf(by).name} har tilføjet dig til gruppen`, talk: group.key}))
 people.addEventListener('request', ({detail: {contact}}) =>
   tell({title: contact.name, body: 'Vil være din kontakt', talk: contact.key}))
-/** Shows a chat, or the files, also when a call covers them. */
-const reveal = show => {
-  if (currentCall()) document.body.classList.add('panel')
-  return show()
-}
 window.desktop.onOpenTalk(key => {
-  if (key === 'files') return reveal(showFiles)
+  if (key === 'files') return showFiles()
   if (people.canOpen(key)) reveal(() => talk.show(key))
 })
 
@@ -428,7 +429,8 @@ $('new-group').onclick = () => {
     e.preventDefault()
     if ($('create-group').disabled) return
     $('grouper').close()
-    talk.show(await people.createGroup($('group-name').value, chosen))
+    const key = await people.createGroup($('group-name').value, chosen)
+    reveal(() => talk.show(key))
   }
   $('grouper').showModal()
 }
@@ -830,7 +832,9 @@ for (const [id, icon, text] of [['open-files', 'shared', 'Filer'], ['new-call', 
   $(id).querySelector('svg').after(text)
 }
 $('toggle-panel').onclick = () => {
-  document.body.classList.toggle('panel')
+  const open = document.body.classList.toggle('panel')
+  // It is the chat that is asked for, so if there is none, take the one with those in the call.
+  if (open && (filesView.open || !talk.open)) return talk.show(currentCall().group ?? friends().find(c => inThisCall(c.key) || hasGuest(c.key))?.key ?? null)
   talk.render()
 }
 

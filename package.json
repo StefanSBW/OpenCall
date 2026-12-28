@@ -1,7 +1,7 @@
 {
   "name": "opencall",
   "productName": "OpenCall",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Minimalistisk P2P-program til video, lyd og skærmdeling",
   "author": "OpenCall",
   "private": true,
@@ -16,6 +16,7 @@
     "test:settings": "npm run build && node test/settings.mjs",
     "test:screen": "npm run build && node test/screen.mjs",
     "test:groups": "npm run build && node test/groups.mjs",
+    "test:menu": "npm run build && node test/menu.mjs",
     "test:voice": "npm run build && node test/voice.mjs",
     "test:watch": "npm run build && node test/watch.mjs",
     "test:quality": "node test/quality.mjs",

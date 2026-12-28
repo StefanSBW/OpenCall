@@ -5,7 +5,65 @@ import {pause, shot, speech, until, withApps, writeSound} from './apps.mjs'
 import {addEachOther} from './helpers.mjs'
 
 const hiss = () => (Math.random() - 0.5) * 0.17 // about -26 dB, like a loud fan
-const [fan, talking] = await Promise.all([writeSound(6, hiss), writeSound(6, speech)])
+// Somebody typing in a quiet room: a click of 12 ms, about -40 dB, a little more than once a second.
+const CLICK_MS = 800
+const click = t => (t % (CLICK_MS / 1000) < 0.012 ? (Math.random() - 0.5) * 0.035 : (Math.random() - 0.5) * 0.0005)
+const [fan, talking, typing] = await Promise.all([writeSound(6, hiss), writeSound(6, speech), writeSound(8, click)])
+
+/** The part of the key presses that light the ring around somebody. */
+const clicksSeen = (p, tile) => p.page.evaluate(async ([tile, every]) => {
+  const el = document.querySelector(tile)
+  let times = 0
+  const watcher = new MutationObserver(([m]) => (times += el.classList.contains('speaking') && !m.oldValue.includes('speaking')))
+  watcher.observe(el, {attributeFilter: ['class'], attributeOldValue: true})
+  await new Promise(r => setTimeout(r, every * 10))
+  watcher.disconnect()
+  return times / 10
+}, [tile, CLICK_MS])
+
+await withApps(async ({launch}) => {
+  const [carl, dina] = await Promise.all([launch('Carl', {sound: typing}), launch('Dina', {sound: typing})])
+  await addEachOther(carl, dina)
+  await carl.page.locator('#contacts button.contact').click()
+  await carl.page.click('#open-settings')
+  await carl.page.click('#tab-media')
+  await carl.page.selectOption('#set-noise', 'off')
+  await carl.page.click('#settings [data-close]')
+  await carl.page.click('#ring')
+  await dina.page.click('#answer')
+  await dina.page.waitForSelector('.peer.person')
+  const every = (p, tile) => async () => (await clicksSeen(p, tile).then(part => part >= 0.8 || part))
+  await until('every key press lights Carl’s own ring', every(carl, '.self.person'), 40000)
+  await until('and the one Dina sees around him', every(dina, '.peer.person'), 40000)
+
+  // ---------- The limit ----------
+  await carl.page.click('#call-settings')
+  assert.equal(await carl.page.isVisible('#test-mic'), false)
+  const state = () => carl.page.getAttribute('#scope-state', 'data-state')
+  await until('the microphone in the call is shown without asking', async () => (await state()) === 'all' || state())
+  const box = await carl.page.locator('#scope').boundingBox()
+  /** Drags the line to a height in dB. The graph goes from -80 to -10. */
+  const drag = async db => {
+    const y = v => box.y + ((-10 - v) / 70) * box.height
+    await carl.page.mouse.move(box.x + 200, y(-75))
+    await carl.page.mouse.down()
+    await carl.page.mouse.move(box.x + 210, y(db), {steps: 4})
+    await carl.page.mouse.up()
+  }
+  await drag(-55)
+  assert.equal(await carl.page.textContent('#gate-value'), '-55 dB')
+  await until('typing is seen to be above the limit', async () => (await state()) === 'over' || state())
+  await pause(4000)
+  await shot(carl, 'v4-over')
+  await drag(-25)
+  await until('and below when it is raised', async () => (await state()) === 'under' || state())
+  await pause(2500)
+  await shot(carl, 'v5-under')
+  await carl.page.click('#settings [data-close]')
+  await until('then the ring stays dark', async () => (await clicksSeen(carl, '.self.person')) === 0)
+  await until('for Dina too', async () => (await clicksSeen(dina, '.peer.person')) === 0)
+  await carl.page.click('#leave')
+})
 
 await withApps(async ({launch}) => {
   // Anna only has a noisy room, and Bo talks all the time.
@@ -94,12 +152,10 @@ await withApps(async ({launch}) => {
   await until('and Anna’s own ring agrees', silent(anna, 'Anna'))
   await anna.page.selectOption('#set-noise', 'off')
   await until('it comes back without', heard(bo, 'Anna'))
-  await anna.page.click('#test-mic')
-  await anna.page.waitForSelector('#mic-level', {state: 'visible'})
   await slide(anna, '#set-gate', 60)
   assert.equal(await anna.page.textContent('#gate-value'), '-20 dB')
   await until('the gate stops it too', silent(bo, 'Anna'))
-  await until('and the meter shows it', () => anna.page.isVisible('#mic-level.shut'))
+  await until('and the graph shows it', () => anna.page.isVisible('#scope-state[data-state="under"]'))
   await shot(anna, 'v1-sound')
   await slide(anna, '#set-gain', 200)
   await until('a louder microphone does not open the gate', silent(bo, 'Anna'))

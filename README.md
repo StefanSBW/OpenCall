@@ -47,6 +47,7 @@ Udvidelsen læser kun, hvilken film der er åben, og hvor langt den er, og kan k
 - **At finde hinanden i et opkald:** Et opkald er et rum med en hemmelig kode, som følger med anmodningen. Alle med koden mødes gennem gratis, offentlige Nostr-servere (biblioteket Trystero). Beskederne er krypteret med rumkoden, så serverne ikke kan læse navne, adresser eller koden.
 - **Opkaldet:** Lyd og video går krypteret direkte mellem deltagerne med WebRTC. Alle sender til alle, så upload stiger med antallet af deltagere. Derfor kan der højst være fem. OpenCall sender kun det, de andre kigger på, og i den størrelse de ser det. Under indstillinger kan man sætte en grænse for sin upload.
 - **Støjfjernelse** sker på computeren med RNNoise. Lyden går urørt igennem, når den og de andre lydindstillinger er slået fra.
+- **Ringen om en person** lyser, når der bliver sendt lyd, der er til at høre (over cirka -50 dB). Har man sat en støjgrænse, lyser ens egen ring for alt, der slipper over den.
 - **Genveje** som tryk for at tale virker også, når et andet program er forrest. Windows bliver kun bedt om at fortælle om taster, mens et opkald er i gang, og kun de valgte genveje bruges til noget.
 - **Begrænsning:** Nogle netværk blokerer direkte forbindelser. Så skal der en TURN-server til, som tilføjes i `src/renderer/config.js`.
 - **Privatliv:** Deltagerne i et rum kan se hinandens IP-adresser, og det kan kontakter også, når de henter billeder og filer fra hinanden. Det følger af at forbinde direkte. For at finde sin egen adresse spørger programmet en STUN-server hos Cloudflare eller Google, som dermed også ser den.
@@ -81,7 +82,8 @@ Kræver Node.js 22 eller nyere.
     npm test               # små, hurtige tests
     npm run test:e2e       # tre rigtige programmer, der skriver og ringer (Linux: brug xvfb-run)
     npm run test:groups    # fem programmer i en gruppe
-    npm run test:voice     # støjfjernelse, lydport og genveje (Linux: kræver xdotool)
+    npm run test:menu      # menuen under et opkald, i flere vinduesstørrelser
+    npm run test:voice     # støjfjernelse, støjgrænse, ringen om en selv og genveje (Linux: kræver xdotool)
     npm run test:watch     # se sammen, med udvidelsen i en browser mod efterlignede tjenester
     npm run test:files     # billeder, delte filer, kryptering og sikkerhedskopi
     npm run test:settings  # indstillinger, opdateringer og nyheder
@@ -101,7 +103,7 @@ Kræver Node.js 22 eller nyere.
 - `src/renderer/link.js` er den direkte forbindelse til én person.
 - `src/renderer/people.js` er kontakter, grupper og chat, og `ringer.js` er opkaldsanmodninger. Begge testes uden net i `test/people.test.mjs`.
 - `src/renderer/groups.js`, `group-calls.js` og `changes.js` er grupper, deres opkald, og ændringer af beskeder.
-- `src/renderer/voice.js`, `voice-worklet.js` og `gate.js` er vores egen mikrofon, og `upload.js` fordeler det, vi sender.
+- `src/renderer/voice.js`, `voice-worklet.js` og `gate.js` er vores egen mikrofon, `scope.js` er grafen over den, og `upload.js` fordeler det, vi sender.
 - `src/renderer/watch.js` holder afspilningen ens, `players.js` er de tre slags afspillere, og `sites.js` er listen over tjenester. `src/main/bridge.cjs` er forbindelsen til browseren, og `extension/` er udvidelsen.
 - `src/renderer/files.js` og `transfer.js` er billeder og delte filer. `vault.js` og `db.js` er krypteringen på computeren og sikkerhedskopien.
 - `src/renderer/mailbox.js` og `envelope.js` er forbindelsen til serverne og krypteringen.

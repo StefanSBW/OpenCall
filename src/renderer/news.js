@@ -4,6 +4,14 @@
  */
 export const NEWS = [
   {
+    version: '0.8.0',
+    items: [
+      ['Menuen bliver stående', 'Kontakter, grupper og filer er på deres plads, også når du er i et opkald. Vælg en samtale, og den åbner ved siden af opkaldet.'],
+      ['Ringen viser, hvad de andre hører', 'Den lyser nu også ved korte og svage lyde som et tastatur, hvis de bliver sendt.'],
+      ['Se din støjgrænse', 'Under Lyd og billede kan du se din mikrofon på en graf. Træk stregen op over tastaturet og støjen i rummet, så bliver de holdt ude. Den hed før Lydport.']
+    ]
+  },
+  {
     version: '0.7.0',
     items: [
       ['Beskeder gennem Tor', 'Serverne, der bærer jeres beskeder, kan ikke længere se din IP-adresse. Beskederne er lidt længere undervejs. Lyd, billede og filer går stadig direkte.'],

@@ -31,7 +31,7 @@ export class FilesView {
   }
 
   get open() {
-    return $('home-inner').classList.contains('filing')
+    return $('files').offsetParent !== null
   }
 
   render() {

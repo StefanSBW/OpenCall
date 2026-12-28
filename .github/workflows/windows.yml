@@ -42,6 +42,12 @@ jobs:
         timeout-minutes: 6
         env:
           SHOTS: shots
+      - name: Menuen under et opkald
+        if: always()
+        run: node test/menu.mjs
+        timeout-minutes: 4
+        env:
+          SHOTS: shots
       - name: Lyd og genveje
         if: always()
         run: node test/voice.mjs

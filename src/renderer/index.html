@@ -411,7 +411,6 @@
   <div id="set-media" role="tabpanel" aria-labelledby="tab-media" hidden>
     <label for="set-mic">Mikrofon</label>
     <div class="row"><select id="set-mic"></select><button type="button" id="test-mic">Prøv</button></div>
-    <progress id="mic-level" max="1" value="0" aria-label="Lydstyrke fra mikrofonen" hidden></progress>
     <label for="set-noise">Støjfjernelse</label>
     <select id="set-noise">
       <option value="off">Fra: god mikrofon i et stille rum</option>
@@ -420,9 +419,11 @@
     </select>
     <label for="set-gain">Mikrofonens lydstyrke <output id="gain-value"></output></label>
     <input type="range" id="set-gain" min="0" max="200" step="5">
-    <label for="set-gate">Lydport <output id="gate-value"></output></label>
+    <label for="set-gate">Støjgrænse <output id="gate-value"></output></label>
+    <canvas id="scope" aria-hidden="true"></canvas>
+    <p id="scope-state"></p>
     <input type="range" id="set-gate" min="0" max="60" step="1">
-    <p class="hint">Lyde under grænsen bliver ikke sendt. Tryk på Prøv ved mikrofonen, og sæt den, så kun din stemme slipper igennem.</p>
+    <p class="hint">Lyde under stregen bliver ikke sendt. Sæt den over dit tastatur og støjen i rummet, men under din stemme.</p>
     <label for="set-speaker">Højttaler</label>
     <div class="row"><select id="set-speaker"></select><button type="button" id="test-speaker">Prøv</button></div>
     <label for="set-cam">Kamera</label>
