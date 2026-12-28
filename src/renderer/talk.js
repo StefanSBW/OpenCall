@@ -74,7 +74,7 @@ export class TalkView {
   #toldTyping = 0
   #newFrom = null // the first unread message when the chat was opened
 
-  /** actions: {share(files, keys), joinGroup(key), menu(key) → items, watch(address) or null} */
+  /** actions: {open(key), share(files, keys), joinGroup(key), menu(key) → items, watch(address) or null} */
   constructor({people, files, calls, actions}) {
     this.#people = people
     this.#files = files
@@ -235,7 +235,7 @@ export class TalkView {
     const {key, last, unread, muted} = talk
     const group = isGroup(key)
     const online = !group && this.#people.online(key)
-    const row = Object.assign(make('button', `contact ${muted ? 'muted' : ''}`), {type: 'button', onclick: () => this.show(key)})
+    const row = Object.assign(make('button', `contact ${muted ? 'muted' : ''}`), {type: 'button', onclick: () => this.#actions.open(key)})
     row.dataset.key = key
     row.setAttribute('aria-current', String(key === this.open))
     const state = group ? '' : this.#people.busy(key) ? ', vil ikke forstyrres' : online ? ', online' : ', offline'
@@ -275,7 +275,7 @@ export class TalkView {
     const row = make('div', 'contact request')
     const yes = Object.assign(make('button', 'primary', 'Accepter'), {type: 'button'})
     const no = Object.assign(make('button', '', 'Afvis'), {type: 'button'})
-    yes.onclick = () => this.#people.accept(contact.key).then(() => this.show(contact.key))
+    yes.onclick = () => this.#people.accept(contact.key).then(() => this.#actions.open(contact.key))
     no.onclick = () => this.#people.decline(contact.key)
     const answers = make('span', 'answers')
     answers.append(yes, no)

@@ -1,5 +1,13 @@
 const HOLD = 30 // frames of 10 ms that the gate stays open after the last sound, so word endings survive
 
+/** How loud some samples are on average, from 0 to 1. */
+export const loudnessOf = frame => {
+  let sum = 0
+  for (const x of frame) sum += x * x
+  return Math.sqrt(sum / frame.length)
+}
+export const toDb = loudness => 20 * Math.log10(loudness + 1e-9)
+
 /** Closes for sounds quieter than the threshold (in dB, or null to always stay open). */
 export class Gate {
   threshold = null
@@ -9,10 +17,8 @@ export class Gate {
 
   /** Changes the samples in place, and returns how loud they were, from 0 to 1. */
   run(frame) {
-    let sum = 0
-    for (const x of frame) sum += x * x
-    const loudness = Math.sqrt(sum / frame.length)
-    if (this.threshold === null || 20 * Math.log10(loudness + 1e-9) >= this.threshold) this.#left = HOLD
+    const loudness = loudnessOf(frame)
+    if (this.threshold === null || toDb(loudness) >= this.threshold) this.#left = HOLD
     else this.#left--
     this.open = this.#left > 0
     // Opens within this frame and closes over about 60 ms, so neither can be heard as a click.

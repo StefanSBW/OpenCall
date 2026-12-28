@@ -14,6 +14,7 @@
   --online: #5cc489;
   --danger: #c9402e;
   --alert: #ff9384;
+  --menu: 300px;
   font: 15px/1.45 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
 }
 * { box-sizing: border-box; }
@@ -70,14 +71,15 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); margi
 
 /* Contacts and chat. In a narrow space, only one of them is visible at a time. */
 #app { height: 100%; display: flex; }
-#home { flex: 1; min-width: 0; container-type: inline-size; }
-#home-inner { height: 100%; display: grid; grid-template-columns: 300px minmax(0, 1fr); }
+#home { flex: 1; min-width: 0; container: home / inline-size; }
+#home-inner { height: 100%; display: grid; grid-template-columns: var(--menu) minmax(0, 1fr); }
 #people { min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--side); }
 #people header { display: flex; align-items: center; gap: 4px; padding: 10px 10px 8px; }
 #me { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 6px 8px; background: none; }
 #me:hover { background: var(--surface); }
 #connection.on, #talk-status.on { color: var(--online); }
 #update { margin: 0 12px 8px; }
+.calling #update { display: none; }
 #talks { flex: 1; min-height: 0; overflow-y: auto; padding: 0 8px 8px; }
 #requests:not(:empty) { padding: 4px 0; }
 #requests > * + *, #groups > * + *, #contacts > * + * { margin-top: 2px; }
@@ -113,7 +115,7 @@ button.contact:focus-visible { outline-offset: -2px; }
 .wide:hover { background: var(--surface); }
 .wide svg { width: 20px; height: 20px; color: var(--muted); }
 
-#talk { min-width: 0; min-height: 0; display: flex; flex-direction: column; position: relative; }
+#talk { min-width: 0; min-height: 0; display: flex; flex-direction: column; position: relative; container: talk / inline-size; }
 #talk-head { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-bottom: 1px solid var(--line); }
 #talk-head .icon + .icon { margin-left: -8px; }
 #talk-status.busy { color: var(--alert); }
@@ -251,19 +253,39 @@ progress::-webkit-progress-value { background: var(--accent); border-radius: 3px
 #backup-hint { margin: 0 12px 8px; padding: 12px; border-radius: 10px; background: var(--surface); font-size: 13px; }
 #backup-hint .link { padding: 6px 12px 0 0; }
 
-@container (max-width: 640px) {
+@container home (max-width: 640px) {
   #home-inner.filing #people { display: none; }
   #files-back { display: grid; }
   #home-inner { grid-template-columns: minmax(0, 1fr); }
   #home-inner:not(.talking) #talk, #home-inner.talking #people { display: none; }
   #back { display: grid; margin-left: -8px; }
+}
+@container talk (max-width: 640px) {
   #messages { padding: 12px 14px 8px; }
+}
+@container talk (max-width: 480px) {
   .message .tools { top: -20px; left: auto; right: 0; }
 }
 
-/* Call */
-.calling #home { display: none; }
-.calling.panel #home { display: block; flex: 0 0 340px; border-left: 1px solid var(--line); background: var(--bg); }
+/* Call. The menu stays where it is, the call comes next to it, and a chat or the files can be open beside the call. */
+#app { position: relative; }
+@media (min-width: 761px) {
+  .calling :is(#home, #home-inner) { display: contents; }
+  .calling #people { flex: 0 0 var(--menu); }
+  .calling #call { order: 1; }
+  .calling :is(#talk, #files) { order: 2; flex: 0 0 340px; border-left: 1px solid var(--line); background: var(--bg); }
+  .calling:not(.panel) :is(#talk, #files) { display: none; }
+  .calling:not(.panel) button.contact[aria-current="true"]:not(:hover), .calling:not(.panel) #open-files:not(:hover) { background: none; }
+}
+/* Without room for all three, the chat covers part of the call, but not its buttons. */
+@media (min-width: 761px) and (max-width: 1079px) {
+  .calling :is(#talk, #files) { position: absolute; z-index: 3; top: 0; bottom: 76px; right: 0; width: 340px; box-shadow: -8px 0 28px rgb(0 0 0 / .45); }
+}
+/* In a small window, the menu is behind the same button as the chat. */
+@media (max-width: 760px) {
+  .calling #home { display: none; }
+  .calling.panel #home { display: block; position: absolute; z-index: 3; top: 0; bottom: 76px; right: 0; width: min(340px, 100%); border-left: 1px solid var(--line); background: var(--bg); box-shadow: -8px 0 28px rgb(0 0 0 / .45); }
+}
 #call { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; padding: 12px 12px 76px; gap: 12px; position: relative; }
 #stage { flex: 1; min-height: 0; display: grid; }
 #stage:empty { display: none; }
@@ -318,17 +340,13 @@ progress::-webkit-progress-value { background: var(--accent); border-radius: 3px
 #call:not(.alone) #waiting { display: none; }
 .code-button { font-size: 18px; padding: 10px 18px; }
 
-#controls { position: absolute; left: 0; right: 0; bottom: 14px; display: flex; justify-content: center; gap: clamp(4px, 1.2vw, 10px); }
-#controls button { position: relative; width: 48px; height: 48px; padding: 0; border-radius: 50%; display: grid; place-items: center; }
+#controls { position: absolute; left: 0; right: 0; bottom: 14px; display: flex; justify-content: center; gap: clamp(4px, .8vw, 10px); padding: 0 12px; }
+#controls button { position: relative; flex: 0 1 48px; min-width: 0; aspect-ratio: 1; padding: 0; border-radius: 50%; display: grid; place-items: center; }
 #controls svg { width: 21px; height: 21px; }
 #controls .off { color: var(--alert); }
 #controls .live, .panel #toggle-panel { background: var(--accent); color: var(--on-accent); }
 #controls .badge { position: absolute; top: -4px; right: -4px; border: 2px solid var(--bg); height: 24px; min-width: 24px; }
 #leave { margin-left: 10px; }
-
-@media (max-width: 760px) {
-  .calling.panel #home { position: absolute; z-index: 3; top: 0; bottom: 76px; right: 0; width: min(340px, 100%); box-shadow: -8px 0 28px rgb(0 0 0 / .45); }
-}
 
 #notice { inset: 72px 0 auto; margin: 0 auto; width: fit-content; max-width: min(560px, calc(100vw - 40px)); padding: 10px 16px; border-radius: 8px; color: var(--text); background: var(--raised); border: 1px solid #454d53; box-shadow: 0 6px 24px rgb(0 0 0 / .4); }
 
@@ -358,7 +376,10 @@ dialog label:not(.check, .contact) { margin-bottom: -6px; }
 [role="tabpanel"] > button { justify-self: start; }
 [role="tabpanel"] label:not(.check):not(:first-child) { margin-top: 6px; }
 [role="tabpanel"] progress { width: 100%; }
-progress.shut::-webkit-progress-value { background: var(--muted); }
+#scope { --under: #6b747b; width: 100%; height: 96px; border-radius: 8px; background: var(--bg); cursor: ns-resize; touch-action: none; }
+#scope-state { min-height: 20px; font-size: 13px; color: var(--muted); }
+#scope-state[data-state="over"] { color: var(--accent); font-weight: 600; }
+#scope-state[data-state="under"] { color: var(--text); font-weight: 600; }
 [role="tabpanel"] output { float: right; color: var(--muted); font-variant-numeric: tabular-nums; }
 .shortcut { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .shortcut button { min-width: 170px; }

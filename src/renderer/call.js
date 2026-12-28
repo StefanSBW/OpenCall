@@ -1,4 +1,4 @@
-import {CAMERA, MIC_BITRATE, SCREEN_AUDIO_BITRATE, SCREEN_MODES} from './config.js'
+import {AUDIBLE, CAMERA, MIC_BITRATE, SCREEN_AUDIO_BITRATE, SCREEN_MODES} from './config.js'
 import {icons} from './icons.js'
 import {openCamera, openScreen} from './media.js'
 import {CallSession} from './session.js'
@@ -49,6 +49,9 @@ export const currentCall = () => details
 
 /** How the user has set the microphone and the sound, to go on with after moving to another room. */
 export const callState = () => ({muted: Boolean(local.voice) && !local.micOn, deaf: local.deaf, video: Boolean(local.cam)})
+
+/** Our own microphone in the call, from voice.js. */
+export const callVoice = () => local.voice
 
 /** How many others are in the call. */
 export const othersHere = () => [...(session?.peers.values() ?? [])].filter(p => p.state).length
@@ -115,7 +118,7 @@ export const enterCall = async ({code, contacts, group = null, title = '', video
   }
   relayStatus()
   drawInfo()
-  timers = [setInterval(relayStatus, 1000), setInterval(updateLevels, 120), setInterval(updateStats, 1000), setInterval(checkAlone, 500), setInterval(drawInfo, 1000)]
+  timers = [setInterval(relayStatus, 1000), setInterval(updateLevels, 40), setInterval(updateStats, 1000), setInterval(checkAlone, 500), setInterval(drawInfo, 1000)]
   render()
   if (video) startCamera()
 }
@@ -205,6 +208,7 @@ const startMic = async ({muted = false} = {}) => {
     local.voice = voice
     local.micOn = !muted
     applyMic()
+    voice.listen(({audible}) => audible && voice.track.enabled && tiles.get('self/person')?.setSpeaking(true))
     voice.raw.onended = () => {
       if (local.voice !== voice) return
       voice.stop()
@@ -524,12 +528,12 @@ function render() {
 
 // ---------- Who is speaking, and how good the connection is ----------
 
+/** Our own ring is lit by the microphone itself, see startMic. The others' is looked at often, or short sounds would be missed. */
 const updateLevels = () => {
-  const {voice} = local
-  tiles.get('self/person')?.setSpeaking(Boolean(voice?.track.enabled) && voice.open() && voice.level() > 0.015)
+  tiles.get('self/person')?.setSpeaking(false)
   for (const peer of session.peers.values()) {
     const [source] = peer.link.receiver('mic')?.getSynchronizationSources() ?? []
-    tiles.get(`${peer.id}/person`)?.setSpeaking(peer.state?.mic && source?.audioLevel > 0.015)
+    tiles.get(`${peer.id}/person`)?.setSpeaking(peer.state?.mic && source?.audioLevel > AUDIBLE)
   }
 }
 

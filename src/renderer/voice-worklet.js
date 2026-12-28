@@ -1,4 +1,4 @@
-import {Gate, soften} from './gate.js'
+import {Gate, loudnessOf, soften} from './gate.js'
 
 const FRAME = 480 // RNNoise works on 10 ms at 48 kHz
 
@@ -37,7 +37,8 @@ class Voice extends AudioWorkletProcessor {
   #filled = 0
   #ready = new Float32Array(FRAME * 2) // finished samples waiting to be played
   #waiting = 0
-  #loudest = 0
+  #level = 0 // the loudest since we last told, as the gate hears it
+  #sent = 0 // and as the others hear it
   #frames = 0
 
   constructor({processorOptions: {module, gain, gate}}) {
@@ -55,13 +56,15 @@ class Voice extends AudioWorkletProcessor {
   #finish() {
     const frame = this.#frame
     this.#denoiser?.run(frame)
-    this.#loudest = Math.max(this.#loudest, this.#gate.run(frame))
-    for (let i = 0; i < FRAME; i++) this.#ready[this.#waiting + i] = soften(frame[i] * this.#gain)
+    this.#level = Math.max(this.#level, this.#gate.run(frame))
+    for (let i = 0; i < FRAME; i++) frame[i] = soften(frame[i] * this.#gain)
+    this.#sent = Math.max(this.#sent, loudnessOf(frame))
+    this.#ready.set(frame, this.#waiting)
     this.#waiting += FRAME
     this.#filled = 0
     if (++this.#frames % 5) return
-    this.port.postMessage({level: this.#loudest, open: this.#gate.open})
-    this.#loudest = 0
+    this.port.postMessage({level: this.#level, sent: this.#sent})
+    this.#level = this.#sent = 0
   }
 
   process([[input]], [outputs]) {
