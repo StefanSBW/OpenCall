@@ -42,6 +42,9 @@ const testButton = (id, what, open) => {
       stopTest()
       $('test-error').textContent = deviceError(what, err)
       $('test-error').hidden = false
+      // Right under the equipment it is about, and where it can be seen.
+      button.closest('.row').after($('test-error'))
+      $('test-error').scrollIntoView({block: 'nearest'})
     }
   }
 }
@@ -54,7 +57,12 @@ const followMic = () => {
   scope.follow(following ? (trying ?? inCall) : null)
 }
 testButton('test-mic', 'mikrofon', async () => {
-  const voice = (trying = await openVoice(prefs))
+  let voice = await openVoice(prefs)
+  if (!voice.adjust(prefs)) { // a slider was moved meanwhile
+    voice.stop()
+    voice = await openVoice(prefs)
+  }
+  trying = voice
   followMic()
   return () => {
     voice.stop()
@@ -90,6 +98,7 @@ const showTab = name => {
     $(tab.getAttribute('aria-controls')).hidden = !on
   }
   followMic()
+  scope.draw() // it has had no size until now
 }
 for (const tab of tabs) tab.onclick = () => showTab(tab.dataset.tab)
 dialog.querySelector('[role=tablist]').onkeydown = e => {
@@ -143,16 +152,23 @@ const slideVoice = change => {
   trying?.adjust(prefs)
   callVoice()?.adjust(prefs)
 }
+/** The limit can't be set without seeing the sound, so moving it turns the microphone on, until the settings or the tab is left. */
+const listenForLimit = () => {
+  // After an error it isn't tried again for every little movement.
+  if (!callVoice() && !$('test-mic').classList.contains('testing') && $('test-error').hidden) $('test-mic').click()
+}
 const scope = new Scope((gate, done) => {
   $('set-gate').value = String(gate)
   slideVoice({gate})
   if (done) voiceChanged({})
+  else listenForLimit()
 })
 $('set-noise').onchange = e => voiceChanged({noise: e.target.value})
 for (const name of ['gain', 'gate']) {
   $(`set-${name}`).oninput = e => slideVoice({[name]: Number(e.target.value)})
   $(`set-${name}`).onchange = () => voiceChanged({})
 }
+$('set-gate').addEventListener('input', listenForLimit)
 $('set-upload').onchange = e => {
   savePrefs({upload: Number(e.target.value)})
   deviceChanged.upload()

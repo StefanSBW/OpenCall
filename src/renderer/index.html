@@ -420,7 +420,7 @@
     <label for="set-gain">Mikrofonens lydstyrke <output id="gain-value"></output></label>
     <input type="range" id="set-gain" min="0" max="200" step="5">
     <label for="set-gate">Støjgrænse <output id="gate-value"></output></label>
-    <canvas id="scope" aria-hidden="true"></canvas>
+    <div id="scope-box"><canvas id="scope" aria-hidden="true"></canvas><span id="scope-on" hidden>Mikrofonen er tændt</span></div>
     <p id="scope-state"></p>
     <input type="range" id="set-gate" min="0" max="60" step="1">
     <p class="hint">Lyde under stregen bliver ikke sendt. Sæt den over dit tastatur og støjen i rummet, men under din stemme.</p>

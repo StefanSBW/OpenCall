@@ -4,6 +4,12 @@
  */
 export const NEWS = [
   {
+    version: '0.8.1',
+    items: [
+      ['Støjgrænsen tænder selv mikrofonen', 'Træk i stregen, så ser du din lyd med det samme, også uden for et opkald. Mikrofonen slukkes igen, når du forlader indstillingerne.']
+    ]
+  },
+  {
     version: '0.8.0',
     items: [
       ['Menuen bliver stående', 'Kontakter, grupper og filer er på deres plads, også når du er i et opkald. Vælg en samtale, og den åbner ved siden af opkaldet.'],

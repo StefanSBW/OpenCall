@@ -101,6 +101,59 @@ try {
   // ---------- Sound and picture ----------
   await page.click('#open-settings')
   await page.click('#tab-media')
+  const scope = state => () => page.isVisible(`#scope-state[data-state="${state}"]`)
+  await until('the microphone is off at first', scope('none'))
+  assert.equal(await page.isVisible('#scope-on'), false)
+  // Count what is turned on, to see that it is turned off again.
+  await page.evaluate(() => {
+    window.opened = []
+    const open = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices)
+    navigator.mediaDevices.getUserMedia = async wanted => {
+      if (window.refuse) throw new DOMException('', 'NotFoundError')
+      const stream = await open(wanted)
+      window.opened.push(...stream.getTracks())
+      return stream
+    }
+  })
+  const live = () => page.evaluate(() => window.opened.filter(t => t.readyState === 'live').length)
+  const box = await page.locator('#scope').boundingBox()
+  await page.mouse.move(box.x + 100, box.y + box.height - 2)
+  await page.mouse.down()
+  await page.mouse.move(box.x + 100, box.y + box.height * 0.6, {steps: 5})
+  await until('dragging the limit turns it on', () => page.isVisible('#scope-on'))
+  await page.mouse.up()
+  await until('and the sound is shown', async () => /over|under/.test(await page.getAttribute('#scope-state', 'data-state')))
+  assert.equal(await page.textContent('#test-mic'), 'Stop')
+  await page.waitForTimeout(2500)
+  await shot('s5-limit')
+  await page.click('#tab-notices')
+  await until('it is turned off when the tab is left', async () => (await live()) === 0)
+  await page.click('#tab-media')
+  await page.focus('#set-gate')
+  await page.keyboard.press('ArrowRight')
+  await until('the slider turns it on too', async () => (await page.isVisible('#scope-on')) && (await live()) > 0)
+  await page.click('#settings [data-close]')
+  await until('and it is off when the settings are closed', async () => (await live()) === 0)
+  await page.click('#open-settings')
+  await page.click('#tab-media')
+  await page.evaluate(() => { window.refuse = true })
+  await page.focus('#set-gate')
+  await page.keyboard.press('ArrowRight')
+  await until('a missing microphone is told about where it can be seen', () => page.evaluate(() => {
+    const {top, bottom, height} = document.getElementById('test-error').getBoundingClientRect()
+    const panel = document.getElementById('set-media').getBoundingClientRect()
+    return height > 0 && top >= panel.top && bottom <= panel.bottom
+  }))
+  await page.evaluate(() => { window.refuse = false })
+  await page.$eval('#set-gate', el => {
+    el.value = '0'
+    el.dispatchEvent(new Event('change'))
+  })
+  await saved({gate: 0})
+  await page.reload()
+  await ready()
+  await page.click('#open-settings')
+  await page.click('#tab-media')
   await page.click('#test-mic')
   await until('the microphone can be tried', () => page.isVisible('#scope-state[data-state="all"]'))
   await page.click('#test-cam')
