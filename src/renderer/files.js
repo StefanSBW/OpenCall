@@ -5,11 +5,27 @@ const DAY = 86_400_000
 const ASK_MS = 15_000
 const RETRY_MS = [3000, 10_000, 30_000, 60_000]
 const MAX_SENDING = 6
+const MOTION_TYPE = 'image/webp'
 
 const cleanId = raw => (typeof raw === 'string' && /^[0-9a-f-]{36}$/.test(raw) ? raw : null)
 const cleanFileName = raw => String(raw ?? '').replace(/[\u0000-\u001f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '').trim().slice(0, 200) || 'fil'
 const cleanSize = (raw, max) => (Number.isSafeInteger(raw) && raw > 0 && raw <= max ? raw : null)
 const cleanSide = raw => (Number.isInteger(raw) && raw > 0 && raw < 30_000 ? raw : 0)
+
+/** Keeps our own moving picture where contacts can fetch it. Returns what it is called. */
+export const storeMotion = async blob => {
+  const id = crypto.randomUUID()
+  for (let i = 0; i * CHUNK < blob.size; i++) {
+    await window.desktop.files.append(id, i, new Uint8Array(await blob.slice(i * CHUNK, (i + 1) * CHUNK).arrayBuffer()))
+  }
+  return {id, size: blob.size}
+}
+export const readMotion = async ({id, size}) => {
+  const parts = []
+  for (let i = 0; i * CHUNK < size; i++) parts.push(await window.desktop.files.read(id, i))
+  return new Blob(parts, {type: MOTION_TYPE})
+}
+export const motionAddress = id => `/chat-file/${id}?type=${encodeURIComponent(MOTION_TYPE)}`
 
 /**
  * Pictures in the chat, and files that people offer each other.
@@ -18,12 +34,14 @@ const cleanSide = raw => (Number.isInteger(raw) && raw > 0 && raw < 30_000 ? raw
  * An offered file stays where it is on the sender's computer. Whoever it is offered to can download it straight
  * from there while both are online, and gets an ordinary file in their downloads folder.
  *
- * Records: {id, type: 'picture' | 'share', mine, name, size, at, …}. Ours have `to` (who may fetch it) and `got` (who has),
+ * The moving profile pictures of contacts are fetched the same way as pictures, and kept for as long as they are used.
+ *
+ * Records: {id, type: 'picture' | 'motion' | 'share', mine, name, size, at, …}. Ours have `to` (who may fetch it) and `got` (who has),
  * a picture has `talk` (the chat it is in),
  * and a share gets the state 'done' when everyone has it and it is no longer offered.
  * Theirs have `contact`, `remote` (its id on their side) and `state`: 'offered', 'wanted', 'have' or 'gone'.
  *
- * Events: 'change' ({id}, or no detail when the lists changed), 'offered' ({file}), 'failed' ({file, full}).
+ * Events: 'change' ({id}, or no detail when the lists changed), 'offered' ({file}), 'failed' ({file, full}), 'motion' (one is ready).
  */
 export class Files extends EventTarget {
   all = new Map()
@@ -48,10 +66,13 @@ export class Files extends EventTarget {
     people.addEventListener('signal', ({detail}) => {
       if (detail.type === 'file') this.#onSignal(detail.from, detail.data).catch(err => console.warn('File', err))
     })
+    people.addEventListener('change', () => this.#followMotions())
   }
 
   async load() {
-    for (const file of await this.#db.all('files')) this.all.set(file.id, file)
+    // One that couldn't be fetched last time gets another chance.
+    for (const file of await this.#db.all('files')) this.all.set(file.id, file.type === 'motion' && file.state === 'gone' ? {...file, state: 'wanted'} : file)
+    this.#followMotions()
     // Files that everyone had already fetched before OpenCall began to stop by itself.
     for (const file of this.list('share', true)) await this.#finishShare(file.id)
     this.sweep()
@@ -96,6 +117,38 @@ export class Files extends EventTarget {
 
   savePicture(id) {
     return this.#store.save(id, this.all.get(id).name)
+  }
+
+  // ---------- Moving profile pictures ----------
+
+  /** Where to find someone's picture in motion, or null if there is none or it isn't here yet. */
+  motion({key, picture}) {
+    const person = key && this.#people.person(key)
+    if (!person?.motion || person.picture !== picture) return null
+    if (key === this.#people.me) return motionAddress(person.motion.id)
+    const file = this.#motionOf(key)
+    return file?.state === 'have' && file.remote === person.motion.id ? motionAddress(file.id) : null
+  }
+
+  #motionOf(key) {
+    return [...this.all.values()].find(f => f.type === 'motion' && f.contact === key)
+  }
+
+  /** Fetches the ones that contacts have now, and drops the ones they no longer use. */
+  #followMotions() {
+    const wanted = key => (this.#people.accepted(key) ? this.#people.contacts.get(key).motion : null)
+    for (const file of [...this.all.values()]) {
+      if (file.type === 'motion' && wanted(file.contact)?.id !== file.remote) this.dropPicture(file.id).catch(err => console.warn('Motion', err.message))
+    }
+    let more = false
+    for (const {key} of this.#people.contacts.values()) {
+      const motion = wanted(key)
+      if (!motion || this.#motionOf(key)?.remote === motion.id) continue
+      this.#save({id: crypto.randomUUID(), type: 'motion', mine: false, contact: key, remote: motion.id, name: 'profil.webp', size: motion.size, mime: MOTION_TYPE, state: 'wanted', at: Date.now()})
+        .catch(err => console.warn('Motion', err.message))
+      more = true
+    }
+    if (more) setTimeout(() => this.pump())
   }
 
   // ---------- Offered files ----------
@@ -202,6 +255,7 @@ export class Files extends EventTarget {
   /** Forgets what came with a chat that is being deleted. */
   async dropContact(key) {
     for (const file of [...this.all.values()]) {
+      if (file.type === 'motion') continue // goes when the contact does
       // Pictures from before there were groups don't say which chat they are in.
       if (file.type === 'picture') {
         if ((file.talk ?? file.contact ?? file.to[0]) === key) await this.dropPicture(file.id)
@@ -230,7 +284,7 @@ export class Files extends EventTarget {
     const busy = new Set([...this.#asking.values()].map(a => a.file.contact))
     const wanted = [...this.all.values()]
       .filter(f => !f.mine && f.state === 'wanted' && (this.#tries.get(f.id)?.next ?? 0) <= Date.now())
-      .sort((a, b) => (a.type === 'picture' ? 0 : 1) - (b.type === 'picture' ? 0 : 1) || a.at - b.at)
+      .sort((a, b) => (a.type === 'share') - (b.type === 'share') || a.at - b.at)
     for (const file of wanted) {
       if (busy.has(file.contact) || !this.#people.online(file.contact)) continue
       busy.add(file.contact)
@@ -241,7 +295,7 @@ export class Files extends EventTarget {
   async #fetch(file) {
     const sid = crypto.randomUUID()
     const {contact, id, size} = file
-    const picture = file.type === 'picture'
+    const picture = file.type !== 'share' // kept in our own folder
     const transfer = new Receiving()
     let reply
     const replied = new Promise(r => (reply = r))
@@ -286,7 +340,8 @@ export class Files extends EventTarget {
       // The user may have removed it while the last piece was being written.
       if (!this.all.has(id)) return
       await this.#save({...this.all.get(id), state: 'have'})
-      this.#people.got(contact, file.remote)
+      if (file.type === 'motion') this.#emit('motion')
+      else this.#people.got(contact, file.remote)
     } catch (err) {
       transfer.close()
       if (this.all.get(id)?.state !== 'wanted') return // stopped on purpose
@@ -294,7 +349,7 @@ export class Files extends EventTarget {
       const full = /ENOSPC/.test(err.message)
       if (full || /EACCES|EPERM|EROFS|wrong size/.test(err.message)) {
         await this.#save({...this.all.get(id), state: picture ? 'gone' : 'offered'})
-        return this.#emit('failed', {file, full})
+        return file.type === 'motion' ? undefined : this.#emit('failed', {file, full})
       }
       const count = stored ? 0 : (this.#tries.get(id)?.count ?? 0)
       this.#tries.set(id, {count: count + 1, next: Date.now() + RETRY_MS[Math.min(count, RETRY_MS.length - 1)]})
@@ -330,9 +385,11 @@ export class Files extends EventTarget {
   }
 
   async #serve(to, sid, id, from) {
-    const file = this.all.get(id)
-    const picture = file?.type === 'picture'
-    const allowed = file?.mine && file.to.includes(to) && file.state !== 'gone' && (picture || (await this.#shares.ready(id)))
+    const {motion} = this.#people.person(this.#people.me)
+    const own = Boolean(motion) && motion.id === id
+    const file = own ? motion : this.all.get(id)
+    const picture = own || file?.type === 'picture'
+    const allowed = own ? this.#people.accepted(to) : file?.mine && file.to.includes(to) && file.state !== 'gone' && (picture || (await this.#shares.ready(id)))
     if (!allowed || !Number.isInteger(from) || from < 0 || from * CHUNK >= file.size) return this.#people.signal(to, 'file', {step: 'none', sid})
     // They only fetch one at a time, so an older transfer to them is one they have given up.
     for (const s of this.#sending.values()) if (s.to === to) s.transfer.close()

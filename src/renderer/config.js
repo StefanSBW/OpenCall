@@ -44,6 +44,9 @@ export const SCREEN_MODES = {
 
 export const FILE_ICE_WAIT_MS = 2500
 export const PICTURE_MAX = 25 * 1024 * 1024 // larger ones are shared as files instead
+// A profile picture that moves is made into a small animation, which contacts fetch directly.
+export const MOTION_FRAMES = 150
+export const MOTION_FRAME_MAX = 27_000 // bytes
 export const PICTURE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/avif', 'image/bmp']
 // While the sender is in a call, files leave most of the line to sound and picture.
 export const FILE_RATE_IN_CALL = 500_000 // bytes per second

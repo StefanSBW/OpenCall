@@ -247,6 +247,8 @@ export const openSettings = async (files, tab) => {
   $('set-sounds').checked = prefs.sounds
   $('set-busy').checked = prefs.busy
   $('set-zoom').value = String(prefs.zoom)
+  $('set-styles').checked = prefs.styles
+  $('set-motion').checked = prefs.motion
   $('keys-missing').hidden = hotkeys
   for (const button of dialog.querySelectorAll('[data-shortcut]')) button.disabled = !hotkeys
   drawKeys()

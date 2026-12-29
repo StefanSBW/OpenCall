@@ -4,6 +4,15 @@
  */
 export const NEWS = [
   {
+    version: '0.9.0',
+    items: [
+      ['GIF som profilbillede', 'Den bevæger sig, når du er online, og i et opkald, når du taler. Er du offline, står den stille i dæmpede farver. Kontakterne henter den direkte fra dig, når I begge er online.'],
+      ['Tilpas dit billede', 'Flyt, zoom og drej billedet, før du bruger det. Billederne er også blevet skarpere.'],
+      ['Dit navn på din måde', 'Vælg skrifttype, tykkelse, kursiv og farve, og sæt en farvet ramme om billedet. Tryk på dit navn øverst til venstre.'],
+      ['Du bestemmer, hvad du ser', 'Andres stil og GIF’er kan slås fra under Indstillinger og Generelt.']
+    ]
+  },
+  {
     version: '0.8.1',
     items: [
       ['Støjgrænsen tænder selv mikrofonen', 'Træk i stregen, så ser du din lyd med det samme, også uden for et opkald. Mikrofonen slukkes igen, når du forlader indstillingerne.']

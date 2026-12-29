@@ -1,22 +1,24 @@
 import {MAILBOX_RELAYS} from './config.js'
-import {callEvents, callSize, callState, currentCall, endCall, enterCall, hasGuest, inThisCall, othersHere, setGuest, watchTogether} from './call.js'
+import {callEvents, callSize, callState, currentCall, endCall, enterCall, hasGuest, inThisCall, looksChanged, othersHere, setGuest, watchTogether} from './call.js'
+import {choosePicture} from './cropper.js'
 import {openDb} from './db.js'
 import {contactCode, parseContactCode} from './envelope.js'
-import {Files} from './files.js'
+import {Files, motionAddress, readMotion, storeMotion} from './files.js'
 import {FilesView, sizeText} from './files-view.js'
 import {plainText} from './format.js'
 import {GroupCalls} from './group-calls.js'
 import {isGroup, MAX_MEMBERS, membersOf} from './groups.js'
 import {icons} from './icons.js'
 import {Mailbox} from './mailbox.js'
-import {cleanName, cleanPicture, People} from './people.js'
+import {cleanLook, cleanName, People} from './people.js'
 import {Ringer} from './ringer.js'
 import {newRoomCode, parseRoomCode} from './room-code.js'
 import {renewRelays} from './session.js'
 import {newsAfterUpdate, openSettings, skipNews} from './settings.js'
 import {ringTone} from './sound.js'
+import {StyleEditor} from './style-editor.js'
 import {listTime, nameOf, TalkView} from './talk.js'
-import {$, choosePicture, copyFrom, make, notify, prefs, savePrefs, setAvatar} from './ui.js'
+import {$, copyFrom, drawName, looks, make, notify, prefs, savePrefs, setAvatar} from './ui.js'
 import {generateSecretKey, getPublicKey} from 'nostr-tools/pure'
 import {newRecoveryKey, openBackup, parseRecoveryKey, sealBackup} from './vault.js'
 import {bytesToHex, hexToBytes} from 'nostr-tools/utils'
@@ -27,26 +29,29 @@ const env = await window.desktop.env()
 
 // ---------- Profile ----------
 
-/** A picture button that remembers what was picked. */
-const pictureButton = (id, nameField) => {
+/**
+ * A picture button that remembers what was picked: {picture, motion, film, url}. `motion` is a film that is already
+ * stored, and `film` a new one. onChange is called when the picture or the name is another.
+ */
+const pictureButton = (id, nameField, onChange = () => {}) => {
   const button = $(id)
+  let now = {picture: '', motion: null}
   const draw = () => {
-    setAvatar(button, {name: $(nameField).value || '+', picture: button.value})
-    button.title = button.value ? 'Skift billede' : 'Vælg billede'
+    setAvatar(button, {name: $(nameField).value || '+', picture: now.picture}, {film: now.url})
+    button.title = now.picture ? 'Skift billede' : 'Vælg billede eller GIF'
+    onChange()
   }
-  button.onclick = async () => {
-    const picture = await choosePicture()
-    if (picture) button.value = picture
+  const set = next => {
+    if (now.film) URL.revokeObjectURL(now.url)
+    now = {...next, url: next.film ? URL.createObjectURL(next.film) : next.motion ? motionAddress(next.motion.id) : null}
     draw()
   }
-  $(nameField).addEventListener('input', draw)
-  return {
-    get: () => cleanPicture(button.value),
-    set: picture => {
-      button.value = picture
-      draw()
-    }
+  button.onclick = async () => {
+    const chosen = await choosePicture()
+    if (chosen) set({...chosen, motion: null})
   }
+  $(nameField).addEventListener('input', draw)
+  return {get: () => now, set}
 }
 
 // ---------- Restoring ----------
@@ -73,13 +78,16 @@ $('restore-form').onsubmit = async e => {
   $('restore-start').disabled = true
   try {
     const content = await openBackup(key, new Uint8Array(await $('restore-file').files[0].arrayBuffer()))
-    const {name, picture, secret} = content.profile
+    const {name, secret, film} = content.profile
     const bytes = hexToBytes(secret)
     const db = await openDb(getPublicKey(bytes), bytes)
     await db.import(content)
     await db.close()
     // The profile comes last, so a restore that is cut short changes nothing.
-    await window.desktop.saveProfile({name: cleanName(name), picture: cleanPicture(picture), secret, recovery: key})
+    const look = {name: cleanName(name), ...cleanLook(content.profile), motion: null, secret, recovery: key}
+    await window.desktop.saveProfile(look)
+    // Its film can only be stored once the profile is in place.
+    if (film) await window.desktop.saveProfile({...look, motion: await storeMotion(new Blob([Uint8Array.fromBase64(film)]))}).catch(err => console.warn('film', err))
     skipNews()
     location.reload()
   } catch (err) {
@@ -101,7 +109,7 @@ const createProfile = unreadable =>
     }
     const picture = pictureButton('welcome-picture', 'welcome-name')
     $('welcome-name').value = prefs.name // from before OpenCall had profiles
-    picture.set('')
+    picture.set({picture: '', motion: null})
     $('welcome').hidden = false
     $('welcome-name').focus()
     $('welcome-form').onsubmit = async e => {
@@ -109,9 +117,15 @@ const createProfile = unreadable =>
       const name = cleanName($('welcome-name').value)
       if (!name) return
       $('create-profile').disabled = true
-      const made = {name, picture: picture.get(), secret: bytesToHex(generateSecretKey())}
+      const {picture: still, film} = picture.get()
+      const made = {name, picture: still, style: null, motion: null, secret: bytesToHex(generateSecretKey())}
       try {
         await window.desktop.saveProfile(made)
+        if (film) {
+          // Films are encrypted with the profile's key, so the profile has to be there first.
+          made.motion = await storeMotion(film)
+          await window.desktop.saveProfile(made)
+        }
         skipNews()
         $('welcome').hidden = true
         resolve(made)
@@ -130,37 +144,64 @@ const secretBytes = hexToBytes(secret)
 const profile = {...shown, key: getPublicKey(secretBytes)}
 const ownCode = contactCode(profile.key)
 
-const drawProfile = () => {
-  setAvatar($('me').querySelector('.avatar'), profile)
-  $('me').querySelector('b').textContent = profile.name
+/** Saves the profile with some of it changed. */
+const keepProfile = change => {
+  const {name, picture, style, motion} = profile
+  return window.desktop.saveProfile({name, picture, style, motion, secret, recovery, ...change})
 }
-drawProfile()
 
-const profilePicture = pictureButton('profile-picture', 'profile-name')
+looks.me = profile.key
+let connected = false
+const drawProfile = () => {
+  setAvatar($('me').querySelector('.avatar'), profile, {moves: connected, away: !connected})
+  drawName($('me').querySelector('b'), profile)
+}
+
+const drawPreview = () => {
+  const {picture, url} = profilePicture.get()
+  const person = {key: profile.key, name: cleanName($('profile-name').value) || '?', picture, style: styleEditor.get()}
+  setAvatar($('style-preview').querySelector('.avatar'), person, {film: url})
+  drawName($('style-preview').querySelector('b'), person)
+}
+const styleEditor = new StyleEditor(() => drawPreview())
+const profilePicture = pictureButton('profile-picture', 'profile-name', () => {
+  $('drop-picture').hidden = !profilePicture.get().picture
+  styleEditor.setName(cleanName($('profile-name').value))
+  drawPreview()
+})
 $('me').onclick = () => {
   $('profile-name').value = profile.name
-  profilePicture.set(profile.picture)
+  styleEditor.set(profile.style)
+  profilePicture.set({picture: profile.picture, motion: profile.motion})
   $('profile-code').value = ownCode
   $('profile').showModal()
+  $('profile').scrollTop = 0
 }
-$('drop-picture').onclick = () => profilePicture.set('')
+$('drop-picture').onclick = () => profilePicture.set({picture: '', motion: null})
 $('profile-copy').onclick = e => copyFrom(e.currentTarget, ownCode)
 $('profile-form').onsubmit = async e => {
   e.preventDefault()
   const name = cleanName($('profile-name').value)
   if (!name) return
-  const next = {name, picture: profilePicture.get()}
+  const {picture, motion, film} = profilePicture.get()
+  const next = {name, picture, motion, style: styleEditor.get()}
+  const old = profile.motion
   try {
-    await window.desktop.saveProfile({...next, secret, recovery})
+    if (film) next.motion = await storeMotion(film)
+    await keepProfile(next)
   } catch (err) {
     console.error(err)
     return notify('Profilen kunne ikke gemmes på computeren. Prøv igen.')
   }
   $('profile').close()
-  if (next.name === profile.name && next.picture === profile.picture) return
+  profilePicture.set(next)
+  if (Object.keys(next).every(k => JSON.stringify(next[k]) === JSON.stringify(profile[k]))) return
   Object.assign(profile, next)
   drawProfile()
   people.setProfile(profile)
+  looksChanged({tell: true})
+  talk.redraw()
+  if (old && old.id !== next.motion?.id) window.desktop.files.remove(old.id)
 }
 
 // ---------- Contacts ----------
@@ -170,10 +211,12 @@ const people = new People({db, profile})
 await people.load()
 people.setBusy(prefs.busy)
 const calls = new GroupCalls({people})
-/** {key, name, picture} for someone, with something to show even if we don't know their name. */
+/** {key, name, picture, style} for someone, with something to show even if we don't know their name. */
 const personOf = key => ({...people.person(key), key, name: nameOf({...people.person(key), key})})
 const files = new Files({people, db, inCall: () => Boolean(currentCall()), days: () => Number(prefs.days)})
 await files.load()
+looks.motion = person => files.motion(person)
+drawProfile()
 
 const lastOnline = `online-${profile.key.slice(0, 16)}`
 const mailbox = new Mailbox({
@@ -208,6 +251,10 @@ const torText = () =>
   : ''
 const showConnection = () => {
   const {open} = mailbox
+  if (connected !== open > 0) {
+    connected = open > 0
+    drawProfile()
+  }
   $('connection').textContent = open ? (prefs.busy ? 'Forstyr ikke' : 'Online') : torText() ? torText() : Date.now() - begun < (tor.on ? 30_000 : 10_000) ? 'Forbinder…' : 'Ingen forbindelse'
   $('connection').classList.toggle('on', open > 0 && !prefs.busy)
   $('connection').title = `Forbundet til ${open} af ${mailbox.total} servere${tor.on ? ' gennem Tor' : ''}`
@@ -286,6 +333,13 @@ const showFiles = () =>
     $('home-inner').classList.add('filing')
     filesView.render()
   })
+/** Names and pictures are to be shown in another way. */
+const redraw = () => {
+  drawProfile()
+  talk.redraw()
+  looksChanged()
+}
+files.addEventListener('motion', redraw)
 const filesView = new FilesView({files, people, pick: pickReceivers, back: () => talk.show(null)})
 $('open-files').onclick = showFiles
 addEventListener('focus', () => filesView.render())
@@ -395,9 +449,12 @@ const pickList = (list, {free, room = Infinity, note = () => '', onChange}) => {
     const reason = note(contact.key)
     const box = Object.assign(make('input'), {type: 'checkbox', value: contact.key, disabled: Boolean(reason)})
     const avatar = make('span', 'avatar')
-    setAvatar(avatar, {...contact, name: nameOf(contact)})
+    const online = people.online(contact.key)
+    setAvatar(avatar, {...contact, name: nameOf(contact)}, {moves: online, away: !online})
     const lines = make('span', 'lines')
-    lines.append(make('b', '', nameOf(contact)), make('small', '', reason || (people.busy(contact.key) ? 'Vil ikke forstyrres' : people.online(contact.key) ? 'Online' : 'Offline')))
+    const name = make('b')
+    drawName(name, contact, nameOf(contact))
+    lines.append(name, make('small', '', reason || (people.busy(contact.key) ? 'Vil ikke forstyrres' : online ? 'Online' : 'Offline')))
     label.append(avatar, lines, box)
     return label
   }))
@@ -449,10 +506,13 @@ const drawMembers = () => {
     const person = personOf(key)
     const row = make('li', 'contact')
     const avatar = make('span', 'avatar')
-    setAvatar(avatar, person)
-    const lines = make('span', 'lines')
     const mine = key === profile.key
-    lines.append(make('b', '', mine ? `${person.name} (dig)` : person.name), make('small', '', mine ? '' : people.online(key) ? 'Online' : 'Offline'))
+    const online = mine ? connected : people.online(key)
+    setAvatar(avatar, person, {moves: online, away: !online})
+    const lines = make('span', 'lines')
+    const name = make('b')
+    drawName(name, person, mine ? `${person.name} (dig)` : person.name)
+    lines.append(name, make('small', '', mine ? '' : online ? 'Online' : 'Offline'))
     row.append(avatar, lines)
     if (mine) return row
     const {state} = people.contacts.get(key) ?? {}
@@ -653,8 +713,8 @@ ringer.addEventListener('incoming', () => {
   if (!ring) return $('incoming').close()
   const {name} = personOf(ring.from)
   const group = ring.group && nameOf(people.groups.get(ring.group))
-  setAvatar($('incoming').querySelector('.avatar'), personOf(ring.from))
-  $('incoming-name').textContent = `${name} ringer`
+  setAvatar($('incoming').querySelector('.avatar'), personOf(ring.from), {moves: true})
+  drawName($('incoming-name').querySelector('span'), personOf(ring.from))
   $('incoming-text').textContent = [
     group && `Gruppeopkald i ${group}.`,
     currentCall() ? 'Hvis du svarer, forlader du det opkald, du er i.' : ring.video ? 'Videoopkald' : ''
@@ -767,7 +827,9 @@ const BACKUP_EVERY = 86_400_000
 const backupIsOurs = saved => saved?.profile === profile.key
 
 const writeBackup = async file => {
-  const content = {profile: {name: profile.name, picture: profile.picture, secret}, ...(await db.export())}
+  const {name, picture, style, motion} = profile
+  const film = motion && (await readMotion(motion).then(async b => new Uint8Array(await b.arrayBuffer()).toBase64()).catch(err => console.warn('film', err)))
+  const content = {profile: {name, picture, style, ...(film && {film}), secret}, ...(await db.export())}
   return window.desktop.backup.write(file, await sealBackup(recovery, content), profile.key)
 }
 const drawBackup = async () => {
@@ -791,7 +853,7 @@ const openBackupDialog = async () => {
   if (!recovery) {
     const made = newRecoveryKey()
     // Saved first, so a key the user writes down is always the one in use.
-    await window.desktop.saveProfile({name: profile.name, picture: profile.picture, secret, recovery: made})
+    await keepProfile({recovery: made})
     recovery = made
   }
   $('recovery-key').value = recovery
@@ -849,6 +911,10 @@ $('set-busy').onchange = e => {
   people.setBusy(prefs.busy)
   showConnection()
   drawRinging()
+}
+for (const what of ['styles', 'motion']) $(`set-${what}`).onchange = e => {
+  savePrefs({[what]: e.target.checked})
+  redraw()
 }
 $('edit-profile').onclick = () => {
   $('settings').close()

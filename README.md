@@ -10,7 +10,7 @@ Fra version 0.2.0 henter programmet selv nye versioner. De installeres, når pro
 
 ## Kom i gang
 
-1. Vælg et navn og eventuelt et billede. Der er ingen konto, og profilen findes kun på computeren.
+1. Vælg et navn og eventuelt et billede eller en GIF. Der er ingen konto, og profilen findes kun på computeren.
 2. Tryk "Tilføj kontakt". Send din kontaktkode til en ven, eller indsæt den kode, du har fået. Den anden skal sige ja.
 3. Skriv eller ring fra kontakten. "Nyt opkald" ringer til flere på én gang, og under et opkald kan flere ringes op.
 
@@ -37,6 +37,7 @@ Udvidelsen læser kun, hvilken film der er åben, og hvor langt den er, og kan k
 - **Profilen** er en hemmelig nøgle i `%APPDATA%/OpenCall/profile.json`. Windows krypterer den til den bruger, der er logget ind, så en kopi af filen ikke kan bruges på en anden computer. Kontaktkoden er den tilhørende offentlige nøgle. Går computeren tabt, skal man bruge sin sikkerhedskopi eller oprette en ny profil.
 - **Beskeder, online-status og opkaldsanmodninger** går krypteret gennem flere gratis Nostr-servere på én gang, ikke direkte. Kun modtageren kan læse dem. Serverne kan se, hvilken nøgle der modtager noget, men ikke indholdet eller hvem der sendte det.
 - **Tor:** Al trafik til Nostr-serverne går gennem Tor, både beskeder og det at finde hinanden i et opkald, så serverne ikke kan se IP-adresser. Tor følger med programmet og startes af det. Kan Tor ikke forbinde, bliver intet sendt udenom. Programmet siger til, og Tor kan slås fra under Indstillinger og Privatliv. Lyd, billede og filer går direkte, og opdateringer hentes direkte fra GitHub.
+- **Profilens udseende:** Navn, stil og et stillbillede følger med beskederne til kontakterne. En GIF laves om til en lille animation på højst 4 MB, som kontakterne henter direkte fra dig, når I begge er online. Andre, man møder i en gruppe eller med en rumkode, ser stillbilledet. Skrifttyperne følger med programmet, så intet hentes udefra.
 - **Grupper** har ingen ejer og ligger ikke på en server. Hver besked sendes til hvert medlem for sig sammen med gruppens navn og medlemmer, og alle medlemmer kan tilføje og fjerne andre. Der kan være 10 i en gruppe.
 - **Er modtageren offline,** bliver serverne bedt om at gemme beskeden i 30 dage. Det er de ikke forpligtet til, så afsenderens program sender den igen, indtil modtagerens program har bekræftet den.
 - **Samtalerne** ligger krypteret (AES-256) i programmets mappe på hver computer, med en nøgle lavet ud fra profilens hemmelige nøgle. Tidspunkter og kontaktkoder ligger ukrypteret. Det beskytter en stjålet disk eller en kopi af mappen, men ikke mod en, der sidder ved computeren med din Windows-bruger åben.
@@ -50,7 +51,7 @@ Udvidelsen læser kun, hvilken film der er åben, og hvor langt den er, og kan k
 - **Ringen om en person** lyser, når der bliver sendt lyd, der er til at høre (over cirka -50 dB). Har man sat en støjgrænse, lyser ens egen ring for alt, der slipper over den.
 - **Genveje** som tryk for at tale virker også, når et andet program er forrest. Windows bliver kun bedt om at fortælle om taster, mens et opkald er i gang, og kun de valgte genveje bruges til noget.
 - **Begrænsning:** Nogle netværk blokerer direkte forbindelser. Så skal der en TURN-server til, som tilføjes i `src/renderer/config.js`.
-- **Privatliv:** Deltagerne i et rum kan se hinandens IP-adresser, og det kan kontakter også, når de henter billeder og filer fra hinanden. Det følger af at forbinde direkte. For at finde sin egen adresse spørger programmet en STUN-server hos Cloudflare eller Google, som dermed også ser den.
+- **Privatliv:** Deltagerne i et rum kan se hinandens IP-adresser, og det kan kontakter også, når de henter billeder, GIF'er og filer fra hinanden. Det følger af at forbinde direkte. For at finde sin egen adresse spørger programmet en STUN-server hos Cloudflare eller Google, som dermed også ser den.
 
 ## Kvalitet
 
@@ -82,6 +83,7 @@ Kræver Node.js 22 eller nyere.
     npm test               # små, hurtige tests
     npm run test:e2e       # tre rigtige programmer, der skriver og ringer (Linux: brug xvfb-run)
     npm run test:groups    # fem programmer i en gruppe
+    npm run test:profile   # GIF, tilpasning af billedet og navnets stil
     npm run test:menu      # menuen under et opkald, i flere vinduesstørrelser
     npm run test:voice     # støjfjernelse, støjgrænse, ringen om en selv og genveje (Linux: kræver xdotool)
     npm run test:watch     # se sammen, med udvidelsen i en browser mod efterlignede tjenester
@@ -106,6 +108,7 @@ Kræver Node.js 22 eller nyere.
 - `src/renderer/voice.js`, `voice-worklet.js` og `gate.js` er vores egen mikrofon, `scope.js` er grafen over den, og `upload.js` fordeler det, vi sender.
 - `src/renderer/watch.js` holder afspilningen ens, `players.js` er de tre slags afspillere, og `sites.js` er listen over tjenester. `src/main/bridge.cjs` er forbindelsen til browseren, og `extension/` er udvidelsen.
 - `src/renderer/files.js` og `transfer.js` er billeder og delte filer. `vault.js` og `db.js` er krypteringen på computeren og sikkerhedskopien.
+- `src/renderer/looks.js` er navnets stil og skrifttyperne, `style-editor.js` er der, man vælger den, `cropper.js` tilpasser billedet, og `motion.js` laver og afspiller animationen.
 - `src/renderer/mailbox.js` og `envelope.js` er forbindelsen til serverne og krypteringen.
 - `src/main/tor.cjs` kører Tor og sender forbindelserne til serverne gennem det.
 - `src/renderer/app.js` binder det hele sammen. `call.js`, `talk.js`, `tile.js` og `settings.js` er brugerfladen.
