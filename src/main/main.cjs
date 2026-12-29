@@ -198,14 +198,14 @@ ipcMain.handle('background:set', (event, change) => {
 })
 
 /** Tells the user about a message or a call, unless they are already looking at OpenCall. */
-ipcMain.handle('notify', (event, {title, body, talk, call}) => {
+ipcMain.handle('notify', (event, {title, body, talk, call, silent}) => {
   if (!fromApp(event) || !win || win.isFocused()) return
   // A call brings the window forward without taking the keyboard from what the user is doing.
   if (call && !win.isVisible()) win.showInactive()
   win.flashFrame(true)
   if (!Notification.isSupported()) return
   notices.get(talk)?.close()
-  const notice = new Notification({title: String(title).slice(0, 80), body: String(body).slice(0, 200), silent: Boolean(call)})
+  const notice = new Notification({title: String(title).slice(0, 80), body: String(body).slice(0, 200), silent: Boolean(silent)})
   const forget = () => notices.get(talk) === notice && notices.delete(talk)
   notice.on('click', () => {
     forget()

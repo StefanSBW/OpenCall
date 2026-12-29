@@ -1,7 +1,7 @@
 {
   "name": "opencall",
   "productName": "OpenCall",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "description": "Minimalistisk P2P-program til video, lyd og skærmdeling",
   "author": "OpenCall",
   "private": true,
@@ -10,7 +10,7 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "start": "npm run build && electron .",
-    "test": "node --test test/unit.test.mjs test/people.test.mjs test/vault.test.mjs test/news.test.mjs test/files.test.mjs test/groups.test.mjs test/logic.test.mjs test/watch.test.mjs test/mailbox.test.mjs test/looks.test.mjs test/pace.test.mjs",
+    "test": "node --test test/unit.test.mjs test/people.test.mjs test/vault.test.mjs test/news.test.mjs test/files.test.mjs test/groups.test.mjs test/logic.test.mjs test/watch.test.mjs test/mailbox.test.mjs test/looks.test.mjs test/pace.test.mjs test/tones.test.mjs",
     "test:e2e": "npm run build && node test/e2e.mjs",
     "test:files": "npm run build && node test/files.mjs",
     "test:settings": "npm run build && node test/settings.mjs",
@@ -19,6 +19,7 @@
     "test:profile": "npm run build && node test/profile.mjs",
     "test:group-look": "npm run build && node test/group-look.mjs",
     "test:gifs": "npm run build && node test/gifs.mjs",
+    "test:sounds": "npm run build && node test/sounds.mjs",
     "test:menu": "npm run build && node test/menu.mjs",
     "test:voice": "npm run build && node test/voice.mjs",
     "test:watch": "npm run build && node test/watch.mjs",

@@ -20,6 +20,8 @@ Under et opkald ligger samtalen under billederne, og kanten imellem dem kan træ
 
 Når vinduet lukkes, kører OpenCall videre ved uret, så andre kan ringe. Det kan slås fra under indstillinger. En rumkode kan stadig bruges til at mødes med nogen, der ikke er kontakter.
 
+Under Indstillinger og Lyde kan man vælge ringetone, lyden, mens man ringer op, og lyden ved nye beskeder. Der er også lyde til højtiderne.
+
 ## Se sammen
 
 Tryk på skærmen med afspil i et opkald. Alle afspiller selv, og OpenCall sørger for, at de er samme sted. Alle kan pause, spole og stoppe.
@@ -90,6 +92,7 @@ Kræver Node.js 22 eller nyere.
     npm run test:profile   # GIF, tilpasning af billedet og navnets stil
     npm run test:group-look # billede, stil og farver til en gruppe
     npm run test:gifs      # ens egen samling af GIF'er
+    npm run test:sounds    # alle ringetoner og beskedlyde, og hvornår de høres
     npm run test:menu      # menu, opkald, chat og knapper under et opkald, i flere vinduesstørrelser
     npm run test:voice     # støjfjernelse, støjgrænse, ringen om en selv og genveje (Linux: kræver xdotool)
     npm run test:watch     # se sammen, med udvidelsen i en browser mod efterlignede tjenester
@@ -115,6 +118,7 @@ Kræver Node.js 22 eller nyere.
 - `src/renderer/watch.js` holder afspilningen ens, `players.js` er de tre slags afspillere, og `sites.js` er listen over tjenester. `src/main/bridge.cjs` er forbindelsen til browseren, og `extension/` er udvidelsen.
 - `src/renderer/files.js` og `transfer.js` er billeder og delte filer. `vault.js` og `db.js` er krypteringen på computeren og sikkerhedskopien.
 - `src/renderer/gifs.js` er ens egen samling af GIF'er ved tekstfeltet.
+- `src/renderer/tones.js` er alle ringetoner og beskedlyde. De er skrevet som noder og laves af programmet selv, så der er ingen lydfiler. Melodierne er vores egne eller så gamle, at ingen ejer dem. `sound.js` afspiller dem.
 - `src/renderer/looks.js` er navnets stil og skrifttyperne, `style-editor.js` er der, man vælger den, `cropper.js` tilpasser billedet, og `motion.js` laver og afspiller animationen.
 - `src/renderer/mailbox.js` og `envelope.js` er forbindelsen til serverne og krypteringen.
 - `src/main/tor.cjs` kører Tor og sender forbindelserne til serverne gennem det.

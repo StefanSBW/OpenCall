@@ -167,8 +167,9 @@ try {
   await until('the camera stops when the tab is left', async () => (await track.evaluate(t => t.readyState)) === 'ended')
   await page.uncheck('#set-notices')
   assert.equal(await page.isDisabled('#set-preview'), true)
-  await page.fill('#set-ring', '40')
   await shot('s6-notices')
+  await page.click('#tab-sounds')
+  await page.fill('#set-ring', '40')
 
   // ---------- Files ----------
   await page.click('#tab-files')
