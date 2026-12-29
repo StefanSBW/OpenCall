@@ -44,6 +44,7 @@ Udvidelsen læser kun, hvilken film der er åben, og hvor langt den er, og kan k
 - **Samtalerne** ligger krypteret (AES-256) i programmets mappe på hver computer, med en nøgle lavet ud fra profilens hemmelige nøgle. Tidspunkter og kontaktkoder ligger ukrypteret. Det beskytter en stjålet disk eller en kopi af mappen, men ikke mod en, der sidder ved computeren med din Windows-bruger åben.
 - **Sikkerhedskopien** (`.ocbackup`) rummer profil, kontakter og samtaler og kan kun åbnes med gendannelsesnøglen. Den opdateres én gang i døgnet, når OpenCall kører. Brug kun profilen på én computer ad gangen.
 - **Billeder i chatten** hentes direkte fra afsenderen, når begge er online. De ligger krypteret i programmets mappe og slettes efter 30 dage, hvis man ikke vælger andet.
+- **Din GIF-samling** ligger krypteret i programmets mappe, til du selv sletter den. Den er ikke med i sikkerhedskopien. Når du sender en GIF, får modtageren en kopi som et almindeligt billede. De navne, du giver dine GIF'er, bliver på din computer.
 - **Delte filer** bliver liggende på afsenderens computer. De udvalgte kontakter henter dem direkte derfra, og en afbrudt overførsel fortsætter, hvor den slap. Er filen ændret siden, skal den deles igen. Når alle har hentet filen, stopper delingen af sig selv, og originalen bliver liggende. Under et opkald begrænses hastigheden, så lyd og billede går først.
 
 - **At finde hinanden i et opkald:** Et opkald er et rum med en hemmelig kode, som følger med anmodningen. Alle med koden mødes gennem gratis, offentlige Nostr-servere (biblioteket Trystero). Beskederne er krypteret med rumkoden, så serverne ikke kan læse navne, adresser eller koden.
@@ -86,6 +87,7 @@ Kræver Node.js 22 eller nyere.
     npm run test:groups    # fem programmer i en gruppe
     npm run test:profile   # GIF, tilpasning af billedet og navnets stil
     npm run test:group-look # billede, stil og farver til en gruppe
+    npm run test:gifs      # ens egen samling af GIF'er
     npm run test:menu      # menuen under et opkald, i flere vinduesstørrelser
     npm run test:voice     # støjfjernelse, støjgrænse, ringen om en selv og genveje (Linux: kræver xdotool)
     npm run test:watch     # se sammen, med udvidelsen i en browser mod efterlignede tjenester
@@ -110,6 +112,7 @@ Kræver Node.js 22 eller nyere.
 - `src/renderer/voice.js`, `voice-worklet.js` og `gate.js` er vores egen mikrofon, `scope.js` er grafen over den, og `upload.js` fordeler det, vi sender.
 - `src/renderer/watch.js` holder afspilningen ens, `players.js` er de tre slags afspillere, og `sites.js` er listen over tjenester. `src/main/bridge.cjs` er forbindelsen til browseren, og `extension/` er udvidelsen.
 - `src/renderer/files.js` og `transfer.js` er billeder og delte filer. `vault.js` og `db.js` er krypteringen på computeren og sikkerhedskopien.
+- `src/renderer/gifs.js` er ens egen samling af GIF'er ved tekstfeltet.
 - `src/renderer/looks.js` er navnets stil og skrifttyperne, `style-editor.js` er der, man vælger den, `cropper.js` tilpasser billedet, og `motion.js` laver og afspiller animationen.
 - `src/renderer/mailbox.js` og `envelope.js` er forbindelsen til serverne og krypteringen.
 - `src/main/tor.cjs` kører Tor og sender forbindelserne til serverne gennem det.

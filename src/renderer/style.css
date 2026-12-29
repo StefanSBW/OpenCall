@@ -197,7 +197,9 @@ button.contact:focus-visible { outline-offset: -2px; }
 #mentions [aria-selected="true"] { background: var(--raised); }
 #typing { height: 22px; padding: 1px 70px 0; font-size: 12px; color: var(--muted); }
 #no-write { padding: 14px 20px 4px; text-align: center; }
-#emoji { width: 42px; height: 42px; margin-left: -4px; }
+#emoji, #open-gifs { width: 42px; height: 42px; margin-left: -4px; }
+#open-gifs { margin-right: -8px; }
+#open-gifs svg { width: 23px; height: 23px; }
 
 /* Small panels */
 [popover]:not(#notice) { inset: auto; margin: 0; padding: 5px; border: 1px solid #3b4247; border-radius: 12px; background: var(--surface); color: var(--text); box-shadow: 0 10px 32px rgb(0 0 0 / .45); }
@@ -217,6 +219,24 @@ button.contact:focus-visible { outline-offset: -2px; }
 #emoji-grid section > div { display: grid; grid-template-columns: repeat(8, 1fr); }
 #emoji-grid button { padding: 0; height: 38px; font-size: 22px; background: none; }
 #emoji-grid button:hover, #emoji-grid button:focus-visible { background: var(--raised); }
+#gifs { width: 380px; max-width: calc(100vw - 16px); height: min(460px, calc(100vh - 20px)); padding: 10px 4px 6px 10px; }
+#gifs:popover-open { display: flex; flex-direction: column; gap: 8px; }
+#gifs.dropping { outline: 2px dashed var(--accent); outline-offset: -6px; }
+#gifs .row { padding-right: 6px; }
+#gif-none { margin: auto; padding: 0 28px; text-align: center; }
+#gif-list { flex: 1; min-height: 0; overflow-y: auto; display: flex; align-items: flex-start; }
+#gif-none:not([hidden]) + #gif-list { display: none; }
+#gif-list > div { flex: 1; min-width: 0; display: grid; gap: 6px; padding: 3px; }
+.gif-box { position: relative; }
+.gif { display: block; width: 100%; max-height: 300px; padding: 0; overflow: hidden; }
+.gif img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.gif:hover { outline: 2px solid var(--accent); }
+.gif-edit { position: absolute; top: 5px; right: 5px; width: 28px; height: 28px; border-radius: 7px; background: rgb(0 0 0 / .65); color: #fff; opacity: 0; }
+.gif-edit svg { width: 15px; height: 15px; }
+.gif-box:hover .gif-edit, .gif-edit:focus-visible { opacity: 1; }
+.gif-form { display: flex; flex-wrap: wrap; gap: 4px; padding-top: 4px; }
+.gif-form input:not([type]) { padding: 6px 8px; }
+.gif-form button { flex: 1; padding: 5px 8px; font-size: 13px; }
 
 .day, .event, .none, .older { align-self: center; text-align: center; }
 .day { margin: 20px 0 4px; font-size: 12px; color: var(--muted); }

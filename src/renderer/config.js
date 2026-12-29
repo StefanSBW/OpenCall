@@ -48,5 +48,6 @@ export const PICTURE_MAX = 25 * 1024 * 1024 // larger ones are shared as files i
 export const MOTION_FRAMES = 150
 export const MOTION_FRAME_MAX = 27_000 // bytes
 export const PICTURE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/avif', 'image/bmp']
+export const GIF_TYPES = ['image/gif', 'image/webp'] // what the user's own collection can hold
 // While the sender is in a call, files leave most of the line to sound and picture.
 export const FILE_RATE_IN_CALL = 500_000 // bytes per second

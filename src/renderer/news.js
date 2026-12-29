@@ -4,6 +4,13 @@
  */
 export const NEWS = [
   {
+    version: '0.11.0',
+    items: [
+      ['Din egen GIF-samling', 'Tryk på GIF ved siden af tekstfeltet, og tilføj dine egne fra computeren. Ét tryk sender dem, og du kan give dem navne og søge i dem.'],
+      ['Gem andres GIF’er', 'Tryk på de tre prikker ved en GIF i chatten, og vælg Gem i mine GIF’er.']
+    ]
+  },
+  {
     version: '0.10.0',
     items: [
       ['Gør gruppen til jeres egen', 'Giv den et billede eller en GIF, en beskrivelse, en ramme og et navn i jeres egen stil. Åbn gruppen, tryk på de tre prikker, og vælg Tilpas gruppen.'],
