@@ -475,6 +475,7 @@
     <button type="button" role="tab" data-tab="general" id="tab-general" aria-controls="set-general">Generelt</button>
     <button type="button" role="tab" data-tab="media" id="tab-media" aria-controls="set-media">Lyd og billede</button>
     <button type="button" role="tab" data-tab="keys" id="tab-keys" aria-controls="set-keys">Genveje</button>
+    <button type="button" role="tab" data-tab="sounds" id="tab-sounds" aria-controls="set-tones">Lyde</button>
     <button type="button" role="tab" data-tab="notices" id="tab-notices" aria-controls="set-notifications">Notifikationer</button>
     <button type="button" role="tab" data-tab="files" id="tab-files" aria-controls="set-files">Filer og samtaler</button>
     <button type="button" role="tab" data-tab="privacy" id="tab-privacy" aria-controls="set-privacy">Privatliv</button>
@@ -559,15 +560,30 @@
     <p class="hint">Genvejene virker også, når et spil eller et andet program er forrest, men kun mens du er i et opkald. Museknapper kan også bruges.</p>
     <p id="keys-missing" class="error" hidden>Genveje virker ikke på denne computer.</p>
   </div>
+  <div id="set-tones" role="tabpanel" aria-labelledby="tab-sounds" hidden>
+    <label for="tone-incoming">Når nogen ringer til dig</label>
+    <div class="row"><select id="tone-incoming"></select><button type="button" id="try-incoming" class="try">Prøv</button></div>
+    <label for="set-ring">Ringetonens lydstyrke</label>
+    <input type="range" id="set-ring" min="0" max="100" step="5">
+    <div class="group">
+      <label for="tone-outgoing">Når du ringer op</label>
+      <div class="row"><select id="tone-outgoing"></select><button type="button" id="try-outgoing" class="try">Prøv</button></div>
+    </div>
+    <div class="group">
+      <label for="tone-message">Når du får en besked</label>
+      <div class="row"><select id="tone-message"></select><button type="button" id="try-message" class="try">Prøv</button></div>
+      <label for="set-ping">Beskedlydens lydstyrke</label>
+      <input type="range" id="set-ping" min="0" max="100" step="5">
+      <p id="ping-hint" class="hint"></p>
+    </div>
+    <div class="group">
+      <label class="check"><input type="checkbox" id="set-sounds"> <span>Lyde i opkald, når nogen kommer, går, eller du slår mikrofonen fra</span></label>
+    </div>
+  </div>
   <div id="set-notifications" role="tabpanel" aria-labelledby="tab-notices" hidden>
     <label class="check"><input type="checkbox" id="set-notices"> <span>Giv besked om nye beskeder og filer</span></label>
     <label class="check"><input type="checkbox" id="set-preview"> <span>Vis beskedens tekst</span></label>
-    <label class="check"><input type="checkbox" id="set-sounds"> <span>Lyde i opkald, når nogen kommer, går, eller du slår mikrofonen fra</span></label>
     <p class="hint">Du får altid besked, når nogen ringer, medmindre du har valgt Forstyr ikke.</p>
-    <div class="group">
-      <label for="set-ring">Ringetonens lydstyrke</label>
-      <input type="range" id="set-ring" min="0" max="100" step="5">
-    </div>
   </div>
   <div id="set-files" role="tabpanel" aria-labelledby="tab-files" hidden>
     <label for="folder">Læg filer, du henter, i</label>

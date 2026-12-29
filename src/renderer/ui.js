@@ -14,7 +14,8 @@ export const prefs = {
   keys: {talk: null, mute: null, deafen: null},
   volumes: {}, // how loud others are, in percent, by contact key
   mode: 'smooth', height: 0, upload: 0, // for shared screens, and for everything we send in Mbit/s
-  notices: true, preview: true, ring: 100, sounds: true, busy: false, zoom: 100,
+  notices: true, preview: true, ring: 100, ping: 100, sounds: true, busy: false, zoom: 100,
+  tones: {incoming: 'classic', outgoing: 'classic', message: 'bubble'}, // see tones.js; 'none' is silence, and 'windows' is its own sound
   split: 58, crew: true, // how much of the height a call takes with a chat under it, and whether a group's members are shown
   styles: true, motion: true // other people's names in their own style, and pictures that move
 }

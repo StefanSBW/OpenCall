@@ -4,6 +4,14 @@
  */
 export const NEWS = [
   {
+    version: '0.13.0',
+    items: [
+      ['Vælg dine egne lyde', 'Der er nu mange lyde at vælge imellem, når nogen ringer til dig, når du selv ringer op, og når du får en besked. Find dem under Indstillinger og Lyde, og hør dem, før du vælger.'],
+      ['Lyde til højtiderne', 'Jul, nytår, fastelavn, valentinsdag, påske, sankthans og halloween har deres egne.'],
+      ['Ny lyd ved beskeder', 'OpenCall har fået sin egen beskedlyd, som du kan skrue op og ned for. Du kan vælge Windows’ lyd igen samme sted.']
+    ]
+  },
+  {
     version: '0.12.0',
     items: [
       ['Opkald og chat på én gang', 'Opkaldet ligger øverst med samtalen under. Træk i kanten mellem dem for at give den ene mere plads, eller skjul chatten med taleboblen.'],

@@ -17,7 +17,7 @@ import {Ringer} from './ringer.js'
 import {newRoomCode, parseRoomCode} from './room-code.js'
 import {renewRelays} from './session.js'
 import {newsAfterUpdate, openSettings, skipNews} from './settings.js'
-import {ringTone} from './sound.js'
+import {ping, ringTone} from './sound.js'
 import {colourRow, StyleEditor} from './style-editor.js'
 import {listTime, lookOf, nameOf, TalkView} from './talk.js'
 import {$, copyFrom, drawChat, drawName, looks, make, notify, prefs, savePrefs, setAvatar} from './ui.js'
@@ -307,7 +307,14 @@ addEventListener('pagehide', () => {
 // ---------- Notifications ----------
 
 /** Shows a notification from Windows. Calls get through unless the user doesn't want to be disturbed at all. */
-const tell = notice => !prefs.busy && (notice.call || prefs.notices) && window.desktop.notify(notice)
+const tell = notice => {
+  if (prefs.busy || !(notice.call || prefs.notices)) return
+  // Windows only makes a sound of its own when that is what the user has chosen.
+  window.desktop.notify({...notice, silent: notice.call || prefs.tones.message !== 'windows'})
+  if (!notice.call && !callState().deaf && !inSight(notice.talk)) ping()
+}
+/** Whether the user is looking at the chat, or the list of files. */
+const inSight = key => document.hasFocus() && $(key === 'files' ? 'files' : 'talk').checkVisibility() && (key === 'files' || talk.open === key)
 
 // ---------- Files ----------
 

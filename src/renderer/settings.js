@@ -3,7 +3,8 @@ import {sizeText} from './files-view.js'
 import {listDevices, openCamera} from './media.js'
 import {NEWS, newsSince} from './news.js'
 import {Scope} from './scope.js'
-import {testTone} from './sound.js'
+import {stopTrying, trySound} from './sound.js'
+import {HOLIDAYS, soundFor, SOUNDS} from './tones.js'
 import {$, make, prefs, savePrefs} from './ui.js'
 import {openVoice} from './voice.js'
 
@@ -80,12 +81,13 @@ testButton('test-cam', 'kamera', async () => {
     $('cam-preview').hidden = true
   }
 })
-$('test-speaker').onclick = () => testTone(100)
+$('test-speaker').onclick = () => trySound('incoming', {volume: 1})
 
 // ---------- Tabs ----------
 
 const showTab = name => {
   stopTest()
+  stopTrying()
   window.desktop.hotkeys.cancel()
   $('test-error').hidden = true
   clearInterval(following)
@@ -223,17 +225,69 @@ $('set-mode').onchange = e => savePrefs({mode: e.target.value})
 $('set-notices').onchange = e => {
   savePrefs({notices: e.target.checked})
   $('set-preview').disabled = !prefs.notices
+  drawTones()
 }
 $('set-preview').onchange = e => savePrefs({preview: e.target.checked})
-$('set-ring').onchange = e => {
-  savePrefs({ring: Number(e.target.value)})
-  testTone(prefs.ring)
+
+// ---------- Sounds ----------
+
+const EXTRA = {outgoing: [['none', 'Ingen lyd']], message: [['windows', 'Windows’ egen lyd'], ['none', 'Ingen lyd']]}
+const drawTones = () => {
+  for (const kind of Object.keys(SOUNDS)) {
+    const id = prefs.tones[kind]
+    const extra = (EXTRA[kind] ?? []).some(([name]) => name === id)
+    $(`tone-${kind}`).value = extra ? id : soundFor(kind, id).id
+    $(`try-${kind}`).disabled = extra
+  }
+  $('set-ping').disabled = $('try-message').disabled
+  $('ping-hint').textContent = prefs.notices
+    ? 'Du hører den ikke i den samtale, du sidder med, eller når du har valgt Forstyr ikke.'
+    : 'Du hører den ikke, fordi du har slået besked om nye beskeder fra under Notifikationer.'
 }
+/** Plays what was chosen. The button stops it again. */
+const tryTone = kind => {
+  const button = $(`try-${kind}`)
+  stopTrying()
+  button.classList.add('testing')
+  button.textContent = 'Stop'
+  trySound(kind, {ended: () => {
+    button.classList.remove('testing')
+    button.textContent = 'Prøv'
+  }})
+}
+for (const [kind, sounds] of Object.entries(SOUNDS)) {
+  const options = list => list.map(({id, name}) => new Option(name, id))
+  const group = (label, list) => {
+    const part = Object.assign(make('optgroup'), {label})
+    part.append(...options(list))
+    return part
+  }
+  const select = $(`tone-${kind}`)
+  select.append(
+    ...(EXTRA[kind] ?? []).map(([id, name]) => new Option(name, id)),
+    group('Hele året', sounds.filter(s => !s.holiday)),
+    ...HOLIDAYS.map(day => group(day, sounds.filter(s => s.holiday === day))).filter(g => g.children.length)
+  )
+  select.onchange = () => {
+    savePrefs({tones: {...prefs.tones, [kind]: select.value}})
+    drawTones()
+    if ($(`try-${kind}`).disabled) stopTrying()
+    else tryTone(kind)
+  }
+  $(`try-${kind}`).onclick = e => (e.currentTarget.classList.contains('testing') ? stopTrying() : tryTone(kind))
+}
+for (const [name, kind] of [['ring', 'incoming'], ['ping', 'message']]) {
+  $(`set-${name}`).onchange = e => {
+    savePrefs({[name]: Number(e.target.value)})
+    tryTone(kind)
+  }
+}
+
 $('set-stay').onchange = e => window.desktop.setBackground({stay: e.target.checked})
 $('set-start').onchange = e => window.desktop.setBackground({start: e.target.checked})
 $('choose-folder').onclick = async () => ($('folder').value = await window.desktop.shares.chooseFolder())
 
-/** Opens settings on one of the tabs: 'general', 'media', 'keys', 'notices', 'files', 'privacy' or 'updates'. */
+/** Opens settings on one of the tabs: 'general', 'media', 'keys', 'sounds', 'notices', 'files', 'privacy' or 'updates'. */
 export const openSettings = async (files, tab) => {
   const [{background, update, hotkeys}, folder, used] = await Promise.all([window.desktop.env(), window.desktop.shares.folder(), files.used(), drawDevices()])
   $('background').hidden = !background.supported
@@ -257,6 +311,8 @@ export const openSettings = async (files, tab) => {
   $('set-preview').checked = prefs.preview
   $('set-preview').disabled = !prefs.notices
   $('set-ring').value = String(prefs.ring)
+  $('set-ping').value = String(prefs.ping)
+  drawTones()
   $('set-days').value = String(prefs.days)
   $('folder').value = folder
   $('pictures-used').textContent = `Billederne fylder ${sizeText(used.pictures)} på din computer. ${used.gifs ? `Din GIF-samling fylder ${sizeText(used.gifs)}. Den og de billeder,` : 'Dem,'} du har gemt et andet sted, bliver aldrig slettet.`
@@ -268,6 +324,7 @@ export const openSettings = async (files, tab) => {
 }
 dialog.addEventListener('close', () => {
   stopTest()
+  stopTrying()
   clearInterval(following)
   following = null
   followMic()

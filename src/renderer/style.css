@@ -449,7 +449,7 @@ dialog label:not(.check, .contact) { margin-bottom: -6px; }
 .shortcut { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .shortcut button { min-width: 170px; }
 .shortcut .waiting { outline: 2px solid var(--accent); }
-#test-mic, #test-speaker, #test-cam { min-width: 76px; }
+#test-mic, #test-speaker, #test-cam, .try { min-width: 76px; }
 input[type="range"] { width: 100%; accent-color: var(--accent); margin: 6px 0; }
 #cam-preview { width: 100%; aspect-ratio: 16/9; border-radius: 8px; background: #000; transform: scaleX(-1); }
 #news { width: min(480px, calc(100vw - 32px)); }
