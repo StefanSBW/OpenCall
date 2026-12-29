@@ -15,6 +15,7 @@ export const prefs = {
   volumes: {}, // how loud others are, in percent, by contact key
   mode: 'smooth', height: 0, upload: 0, // for shared screens, and for everything we send in Mbit/s
   notices: true, preview: true, ring: 100, sounds: true, busy: false, zoom: 100,
+  split: 58, crew: true, // how much of the height a call takes with a chat under it, and whether a group's members are shown
   styles: true, motion: true // other people's names in their own style, and pictures that move
 }
 try {
@@ -54,6 +55,9 @@ export const motionOf = person => (prefs.motion && !calm.matches ? looks.motion(
 /** `own` is for something the user is working on, which is shown whatever they have chosen to see of others. */
 export const styleOf = ({key, style, own}) => (style && (prefs.styles || own || key === looks.me) ? style : null)
 
+/** A colour for someone, as a hue, that is the same everywhere. */
+export const hueOf = ({key = ''}) => (key ? (parseInt(key.slice(0, 4), 16) % 12) * 30 : 210)
+
 /**
  * Shows a person's picture, or their first letter on a colour of their own. `moves` lets a picture that can move do so,
  * `film` is where to find it if it isn't theirs yet, and `away` tones it down.
@@ -66,7 +70,7 @@ export const setAvatar = (el, person, {moves = false, away = false, film = moves
   if (el.dataset.look === look) return
   el.dataset.look = look
   el.replaceChildren()
-  el.style.setProperty('--hue', String(key ? (parseInt(key.slice(0, 4), 16) % 12) * 30 : 210))
+  el.style.setProperty('--hue', String(hueOf(person)))
   el.classList.toggle('coloured', Boolean(key) && !picture)
   el.classList.toggle('framed', Boolean(frame))
   if (frame) el.style.setProperty('--frame', frame)

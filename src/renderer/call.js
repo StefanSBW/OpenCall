@@ -33,7 +33,10 @@ let timers = []
 let watch = null
 let releasing = null
 
-/** 'end' ({met, seconds, group}) after every call, 'people' when someone comes or goes, 'ring' when a group should be rung. */
+/**
+ * 'end' ({met, seconds, group}) after every call, 'people' when someone comes or goes, 'ring' when a group should be rung,
+ * 'drawn' when something about those in the call may have changed.
+ */
 export const callEvents = new EventTarget()
 
 export const deviceError = (what, err) => {
@@ -161,7 +164,9 @@ export const endCall = async ({moving = false} = {}) => {
 }
 
 const drawInfo = () => {
-  $('call-title').textContent = details?.title ?? ''
+  const names = [...(session?.peers.values() ?? [])].filter(p => p.state).map(p => p.state.name)
+  $('call-title').textContent = details?.title || [...names, ...[...guests.values()].map(g => g.name)].join(', ') || 'Ingen andre endnu'
+  $('call-title').title = $('call-title').textContent
   $('call-time').textContent = started ? clock((Date.now() - started) / 1000) : ''
 }
 
@@ -178,6 +183,8 @@ export const looksChanged = ({tell = false} = {}) => {
   if (tell) session?.setState({name: me.name, picture: me.picture, style: me.style})
   render()
 }
+/** Is this person, who may be ourselves, sharing a screen in the call we are in? */
+export const isSharing = key => (key === me?.key ? Boolean(local.screen) : [...(session?.peers.values() ?? [])].some(p => p.state?.key === key && p.state.screen))
 export const inThisCall = key => [...(session?.peers.values() ?? [])].some(p => p.state?.key === key)
 
 const checkAlone = () => {
@@ -517,10 +524,6 @@ function render() {
     session.demand(peer.id, {cam: size, screen: !tiles.get(`${peer.id}/screen`)?.hidden})
   }
 
-  const inGrid = wanted.length - (stageKey ? 1 : 0)
-  $('tiles').style.setProperty('--cols', String(inGrid <= 1 ? 1 : inGrid <= 4 ? 2 : 3))
-  $('tiles').classList.toggle('three', inGrid === 3)
-  $('tiles').classList.toggle('five', inGrid === 5)
   const alone = wanted.every(t => t.self) && !staged && (!details.contacts || Boolean(details.group))
   $('call').classList.toggle('alone', alone)
   $('waiting-room').hidden = Boolean(details.group)
@@ -530,7 +533,29 @@ function render() {
   setButton('toggle-cam', local.cam ? 'cam' : 'camOff', local.cam ? '' : 'off', local.cam ? 'Slå kameraet fra' : 'Slå kameraet til')
   setButton('toggle-screen', 'screen', local.screen ? 'live' : '', local.screen ? 'Stop deling' : 'Del skærm')
   $('toggle-watch').classList.toggle('live', Boolean(watch?.item))
+  fitTiles()
+  drawInfo()
+  callEvents.dispatchEvent(new Event('drawn'))
 }
+
+const GAP = 8
+/** Gives the pictures in the grid the largest size, in the shape of a screen, that there is room for. */
+const fitTiles = () => {
+  const box = $('tiles')
+  const n = box.childElementCount
+  const {clientWidth: width, clientHeight: height} = box
+  if (!n || !width || $('call').classList.contains('staged')) return void (box.style.paddingInline = '')
+  let best = {size: 0, cols: 1}
+  for (let cols = 1; cols <= n; cols++) {
+    const rows = Math.ceil(n / cols)
+    const size = Math.floor(Math.min((width - GAP * (cols - 1)) / cols, ((height - GAP * (rows - 1)) / rows) * (16 / 9)))
+    if (size > best.size) best = {size, cols}
+  }
+  box.style.setProperty('--size', `${best.size}px`)
+  // Without the space at the sides, more of them could end up in the first row than we have counted on.
+  box.style.paddingInline = `${Math.max(0, Math.floor((width - best.cols * best.size - GAP * (best.cols - 1)) / 2))}px`
+}
+new ResizeObserver(fitTiles).observe($('tiles'))
 
 // ---------- Who is speaking, and how good the connection is ----------
 

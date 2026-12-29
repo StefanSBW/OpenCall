@@ -105,7 +105,13 @@ export class TalkView {
     $('open-gifs').onclick = e => gifs.open(e.currentTarget)
     $('about-close').onclick = () => this.#setAbout(null)
     $('to-end').onclick = () => this.#toEnd()
-    $('messages').onscroll = () => ($('to-end').hidden = this.#fromEnd() < 400)
+    let atEnd = true
+    $('messages').onscroll = () => {
+      atEnd = this.#fromEnd() < 80
+      $('to-end').hidden = this.#fromEnd() < 400
+    }
+    // A call above the chat, or a longer text under it, mustn't cover the newest messages.
+    new ResizeObserver(() => atEnd && this.#toEnd()).observe($('messages'))
     $('composer').onsubmit = e => {
       e.preventDefault()
       this.#say()
@@ -140,12 +146,12 @@ export class TalkView {
     if (this.open && this.#about?.what !== 'edit') this.#drafts.set(this.open, $('text').value)
   }
 
-  async show(key, {at} = {}) {
+  async show(key, {at, focus = true} = {}) {
     this.#keepDraft()
     if (key !== this.open) this.#dropAttached()
     this.open = key && this.#people.canOpen(key) ? key : null
     const {unread, muted} = this.#people.talk(this.open) ?? {}
-    $('home-inner').classList.remove('filing')
+    $('app').classList.remove('filing')
     this.#photos.clear()
     this.#about = null
     $('about').hidden = true
@@ -157,7 +163,7 @@ export class TalkView {
     this.render()
     this.#fitText()
     await this.#load()
-    if (this.open && this.visible) $('text').focus()
+    if (focus && this.open && this.visible) $('text').focus()
   }
 
   /** Opens a chat at one message. */
@@ -324,7 +330,7 @@ export class TalkView {
     const people = this.#people
     const talk = people.talk(this.open)
     $('talk').classList.toggle('empty', !talk)
-    $('home-inner').classList.toggle('talking', Boolean(talk))
+    $('app').classList.toggle('talking', Boolean(talk))
     if (!talk) {
       drawChat($('messages'))
       const none = ![...people.contacts.values()].some(c => c.state !== 'ignored') && !people.groups.size
@@ -357,6 +363,7 @@ export class TalkView {
     $('ring').title = group ? (inCall ? 'I er i gang' : 'Gå ind i gruppens opkald') : 'Ring op'
     $('ring').setAttribute('aria-label', $('ring').title)
     $('ring').classList.toggle('live', group && (inCall || this.#calls.inside(this.open).length > 0))
+    $('toggle-crew').hidden = !group
     $('ring').hidden = $('ring-video').hidden = !member
     $('composer').hidden = !member
     $('no-write').hidden = member
@@ -421,46 +428,49 @@ export class TalkView {
         line.append(`${this.#describe(m, group)}, ${clock.format(m.at)}`)
         return out.push(line)
       }
-      out.push(this.#bubble(m, {
+      out.push(this.#entry(m, {
         starts: !sameRun(before, m),
-        ends: !sameRun(m, this.#shown[i + 1]),
-        named: group && !m.mine,
         showStatus: Boolean(m.status) && m.kind !== 'deleted' && m.mine && (m === lastMine || m.status === 'failed' || m.status === 'sending')
       }))
     })
     $('messages').replaceChildren(...out)
   }
 
-  #bubble(m, {starts, ends, named, showStatus}) {
-    const bubble = make('div', `message ${m.mine ? 'mine' : 'theirs'} ${starts ? '' : 'follows'} ${named ? 'named' : ''}`)
-    bubble.dataset.id = m.id
-    if (named && starts) {
-      const person = {...this.#people.person(m.from), key: m.from}
+  /** One message. Those that follow each other closely share one picture and name. */
+  #entry(m, {starts, showStatus}) {
+    const entry = make('div', `message ${m.mine ? 'mine' : 'theirs'} ${starts ? '' : 'follows'}`)
+    entry.dataset.id = m.id
+    const time = make('time', '', clock.format(m.at))
+    if (starts) {
+      const key = m.mine ? this.#people.me : (m.from ?? m.contact)
+      const person = {...this.#people.person(key), key}
       const face = make('span', 'avatar')
       setAvatar(face, {...person, name: nameOf(person)})
       const name = make('b', 'who-wrote')
       drawName(name, person, nameOf(person))
-      bubble.append(face, name)
-    }
-    if (m.reply && m.kind !== 'deleted') bubble.append(this.#quote(m.reply))
-    if (m.kind === 'picture') bubble.append(this.#photo(m.picture))
+      const line = make('span', 'wrote')
+      line.append(name, time)
+      entry.append(face, line)
+    } else entry.append(time)
+    if (m.reply && m.kind !== 'deleted') entry.append(this.#quote(m.reply))
+    if (m.kind === 'picture') entry.append(this.#photo(m.picture))
     else {
       const text = make('p', m.kind === 'deleted' ? 'gone' : isOnlyEmoji(m.text) ? 'large' : '')
       if (m.kind === 'deleted') text.textContent = m.mine ? 'Du slettede beskeden' : 'Beskeden er slettet'
       else text.append(drawText(m.text, this.#names(), this.#people.person(this.#people.me).name))
-      bubble.append(text)
+      entry.append(text)
     }
     const reactions = reactionsOf(m)
-    if (reactions.length) bubble.append(this.#reactions(m, reactions))
-    if (ends || showStatus || (m.edited && m.kind === 'text')) {
+    if (reactions.length) entry.append(this.#reactions(m, reactions))
+    if (showStatus || (m.edited && m.kind === 'text')) {
       const status = m.to && m.status === 'sent' && m.got.length ? `Leveret til ${m.got.length} af ${m.to.length}` : STATUS[m.status]
-      const line = [clock.format(m.at), m.edited && m.kind === 'text' && 'Redigeret', showStatus && status].filter(Boolean).join(' · ')
+      const line = [m.edited && m.kind === 'text' && 'Redigeret', showStatus && status].filter(Boolean).join(' · ')
       const small = make('small', showStatus && m.status === 'failed' ? 'error' : '', line)
       if (m.to?.length && m.got.length < m.to.length) small.title = `Mangler hos ${names.format(m.to.filter(k => !m.got.includes(k)).map(k => nameOf({...this.#people.person(k), key: k})))}`
-      bubble.append(small)
+      entry.append(small)
     }
-    if (m.kind !== 'deleted' || !m.mine) bubble.append(this.#tools(m))
-    return bubble
+    if (m.kind !== 'deleted' || !m.mine) entry.append(this.#tools(m))
+    return entry
   }
 
   #quote(reply) {

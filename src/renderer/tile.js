@@ -1,6 +1,6 @@
 import {icons} from './icons.js'
 import {MotionPlayer} from './motion.js'
-import {drawName, motionOf, prefs, savePrefs, setAvatar} from './ui.js'
+import {drawName, hueOf, motionOf, prefs, savePrefs, setAvatar} from './ui.js'
 
 const el = (tag, className) => Object.assign(document.createElement(tag), {className})
 const button = (icon, title, act) => {
@@ -144,7 +144,10 @@ export class Tile {
       this.icon.dataset.icon = icon
       this.icon.innerHTML = icons[icon]
     }
-    if (person) setAvatar(this.avatar, person)
+    if (person) {
+      setAvatar(this.avatar, person)
+      this.el.style.setProperty('--hue', String(hueOf(person)))
+    }
     this.#setMotion(person && !screen && !guest ? motionOf(person) : null)
     this.avatar.hidden = Boolean(shown) || Boolean(screen)
     this.video.hidden = !shown
