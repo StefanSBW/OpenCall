@@ -259,7 +259,7 @@ export const openSettings = async (files, tab) => {
   $('set-ring').value = String(prefs.ring)
   $('set-days').value = String(prefs.days)
   $('folder').value = folder
-  $('pictures-used').textContent = `Billederne fylder ${sizeText(used)} på din computer. Dem, du har gemt et andet sted, bliver aldrig slettet.`
+  $('pictures-used').textContent = `Billederne fylder ${sizeText(used.pictures)} på din computer. ${used.gifs ? `Din GIF-samling fylder ${sizeText(used.gifs)}. Den og de billeder,` : 'Dem,'} du har gemt et andet sted, bliver aldrig slettet.`
   drawTor()
   drawUpdate(update)
   showTab(tab)

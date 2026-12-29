@@ -34,6 +34,7 @@ export const icons = {
   watch: svg('<rect x="3" y="5" width="18" height="13" rx="2.500"/><path d="M10 8.800l5 2.700-5 2.700zM8.500 21h7"/>'),
   reply: svg('<path d="M9.500 6L4.500 11l5 5M5 11h8.500a6 6 0 0 1 6 6v1.500"/>'),
   smile: svg('<circle cx="12" cy="12" r="8.500"/><path d="M8.500 14.200c.8 1.300 2 2 3.500 2s2.700-.7 3.500-2M9.200 9.500v.6M14.800 9.500v.6"/>'),
+  gif: svg('<rect x="2.500" y="5" width="19" height="14" rx="3"/><path d="M9.700 10.200a2.300 2.300 0 1 0 .3 2.300H8.400M13 9.500v5M16 14.500v-5h2.700M16 12.200h2.200" stroke-width="1.500"/>'),
   edit: svg('<path d="M4.500 19.500l1-4L16 5a2.100 2.100 0 0 1 3 3L8.500 18.500zM14 7l3 3"/>'),
   more: svg('<path d="M5.500 12h.01M12 12h.01M18.500 12h.01" stroke-width="3"/>'),
   search: svg('<circle cx="10.500" cy="10.500" r="6"/><path d="M15 15l5 5"/>'),

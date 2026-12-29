@@ -20,5 +20,5 @@ test('an update shows everything since the version before', () => {
 test('nothing is shown without an update', () => {
   assert.deepEqual(versions('0.5.0', '0.5.0'), [])
   assert.deepEqual(versions('0.5.0', '0.4.0'), [])
-  assert.deepEqual(versions('0.10.0', '0.10.1'), [])
+  assert.deepEqual(versions('0.99.0', '0.99.1'), [])
 })

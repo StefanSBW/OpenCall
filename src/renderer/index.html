@@ -127,6 +127,7 @@
           <form id="composer">
             <button type="button" id="attach" class="icon" title="Send billede eller fil" aria-label="Send billede eller fil"></button>
             <textarea id="text" rows="1" maxlength="4000"></textarea>
+            <button type="button" id="open-gifs" class="icon" title="Dine GIF’er" aria-label="Dine GIF’er"></button>
             <button type="button" id="emoji" class="icon" title="Emoji" aria-label="Emoji"></button>
             <button type="submit" id="send" class="icon" title="Send" aria-label="Send"></button>
           </form>
@@ -158,6 +159,17 @@
 <div id="emojis" popover>
   <input id="emoji-search" placeholder="Søg" aria-label="Søg efter emoji" spellcheck="false">
   <div id="emoji-grid"></div>
+</div>
+
+<div id="gifs" popover aria-label="Dine GIF’er">
+  <div class="row">
+    <input id="gif-search" placeholder="Søg i dine GIF’er" aria-label="Søg i dine GIF’er" spellcheck="false">
+    <button type="button" id="gif-add" class="primary">Tilføj</button>
+  </div>
+  <p id="gif-none" class="hint" hidden></p>
+  <div id="gif-list"></div>
+  <small id="gif-count"></small>
+  <input type="file" id="gif-file" accept="image/gif,image/webp" multiple hidden>
 </div>
 
 <dialog id="incoming" aria-labelledby="incoming-name">
@@ -388,7 +400,7 @@
 
 <dialog id="backup">
   <h2>Sikkerhedskopi</h2>
-  <p>Går computeren i stykker, kan du få din profil, dine kontakter og dine samtaler tilbage med en fil og en nøgle. Billeder og delte filer er ikke med.</p>
+  <p>Går computeren i stykker, kan du få din profil, dine kontakter og dine samtaler tilbage med en fil og en nøgle. Billeder, din GIF-samling og delte filer er ikke med.</p>
   <label for="recovery-key">Din gendannelsesnøgle</label>
   <div class="row">
     <input id="recovery-key" class="code" readonly>

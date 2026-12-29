@@ -35,6 +35,29 @@ export const openCamera = ({cam}) =>
     return track
   })
 
+/**
+ * A screen only gives a new frame when something on it changes, so the frame rate would jump up and down with what is
+ * shown. This repeats the newest one in the breaks. A repeated frame takes up almost nothing on the line.
+ */
+export const refill = (source, fps) => {
+  const {readable} = new MediaStreamTrackProcessor({track: source})
+  const track = new MediaStreamTrackGenerator({kind: 'video'})
+  const worker = new Worker('/refill-worker.js')
+  const {writable} = track
+  worker.postMessage({readable, writable, fps}, [readable, writable])
+  const stop = track.stop.bind(track)
+  track.stop = () => {
+    source.stop()
+    stop()
+    worker.terminate()
+  }
+  source.onended = () => {
+    track.stop()
+    track.dispatchEvent(new Event('ended')) // stop() doesn't tell by itself
+  }
+  return track
+}
+
 /** Captures the source already chosen in the main process, at its own resolution. */
 export const openScreen = async ({mode, audio, height = 0}) => {
   const {fps, hint} = SCREEN_MODES[mode]
@@ -49,7 +72,7 @@ export const openScreen = async ({mode, audio, height = 0}) => {
       channelCount: 2
     }
   })
-  const [video] = stream.getVideoTracks()
+  const video = refill(stream.getVideoTracks()[0], fps)
   const [sound = null] = stream.getAudioTracks()
   video.contentHint = hint
   if (sound) sound.contentHint = 'music'
