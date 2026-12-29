@@ -4,6 +4,14 @@
  */
 export const NEWS = [
   {
+    version: '0.10.0',
+    items: [
+      ['Gør gruppen til jeres egen', 'Giv den et billede eller en GIF, en beskrivelse, en ramme og et navn i jeres egen stil. Åbn gruppen, tryk på de tre prikker, og vælg Tilpas gruppen.'],
+      ['Jeres egen chat', 'Vælg en farve til samtalen og en emoji til baggrunden. Emojien ligger også først, når I reagerer på en besked.'],
+      ['Fælles for alle', 'Alle i gruppen kan ændre udseendet, og alle med denne version ser det samme.']
+    ]
+  },
+  {
     version: '0.9.0',
     items: [
       ['GIF som profilbillede', 'Den bevæger sig, når du er online, og i et opkald, når du taler. Er du offline, står den stille i dæmpede farver. Kontakterne henter den direkte fra dig, når I begge er online.'],

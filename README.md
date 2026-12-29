@@ -14,7 +14,7 @@ Fra version 0.2.0 henter programmet selv nye versioner. De installeres, når pro
 2. Tryk "Tilføj kontakt". Send din kontaktkode til en ven, eller indsæt den kode, du har fået. Den anden skal sige ja.
 3. Skriv eller ring fra kontakten. "Nyt opkald" ringer til flere på én gang, og under et opkald kan flere ringes op.
 
-4. Tryk på plusset ved "Grupper" for at lave en fast gruppe. Den har sin egen chat og sit eget opkald, som medlemmerne kan hoppe ind og ud af. Alle i en gruppe skal have version 0.6.0 eller nyere.
+4. Tryk på plusset ved "Grupper" for at lave en fast gruppe. Den har sin egen chat og sit eget opkald, som medlemmerne kan hoppe ind og ud af. Alle i en gruppe skal have version 0.6.0 eller nyere. Under de tre prikker kan I give gruppen billede, navnestil, beskrivelse, chatfarve og emoji.
 
 Når vinduet lukkes, kører OpenCall videre ved uret, så andre kan ringe. Det kan slås fra under indstillinger. En rumkode kan stadig bruges til at mødes med nogen, der ikke er kontakter.
 
@@ -39,6 +39,7 @@ Udvidelsen læser kun, hvilken film der er åben, og hvor langt den er, og kan k
 - **Tor:** Al trafik til Nostr-serverne går gennem Tor, både beskeder og det at finde hinanden i et opkald, så serverne ikke kan se IP-adresser. Tor følger med programmet og startes af det. Kan Tor ikke forbinde, bliver intet sendt udenom. Programmet siger til, og Tor kan slås fra under Indstillinger og Privatliv. Lyd, billede og filer går direkte, og opdateringer hentes direkte fra GitHub.
 - **Profilens udseende:** Navn, stil og et stillbillede følger med beskederne til kontakterne. En GIF laves om til en lille animation på højst 4 MB, som kontakterne henter direkte fra dig, når I begge er online. Andre, man møder i en gruppe eller med en rumkode, ser stillbilledet. Skrifttyperne følger med programmet, så intet hentes udefra.
 - **Grupper** har ingen ejer og ligger ikke på en server. Hver besked sendes til hvert medlem for sig sammen med gruppens navn og medlemmer, og alle medlemmer kan tilføje og fjerne andre. Der kan være 10 i en gruppe.
+- **Gruppens udseende** kan ændres af alle medlemmer, og den nyeste ændring af hver del vinder. Billedet sendes krypteret til medlemmerne, når det skiftes. En GIF hentes direkte fra et medlem, der har den og er online, så det medlem og du kan se hinandens IP-adresser. Medlemmer med en version før 0.10.0 ser gruppen som før.
 - **Er modtageren offline,** bliver serverne bedt om at gemme beskeden i 30 dage. Det er de ikke forpligtet til, så afsenderens program sender den igen, indtil modtagerens program har bekræftet den.
 - **Samtalerne** ligger krypteret (AES-256) i programmets mappe på hver computer, med en nøgle lavet ud fra profilens hemmelige nøgle. Tidspunkter og kontaktkoder ligger ukrypteret. Det beskytter en stjålet disk eller en kopi af mappen, men ikke mod en, der sidder ved computeren med din Windows-bruger åben.
 - **Sikkerhedskopien** (`.ocbackup`) rummer profil, kontakter og samtaler og kan kun åbnes med gendannelsesnøglen. Den opdateres én gang i døgnet, når OpenCall kører. Brug kun profilen på én computer ad gangen.
@@ -84,6 +85,7 @@ Kræver Node.js 22 eller nyere.
     npm run test:e2e       # tre rigtige programmer, der skriver og ringer (Linux: brug xvfb-run)
     npm run test:groups    # fem programmer i en gruppe
     npm run test:profile   # GIF, tilpasning af billedet og navnets stil
+    npm run test:group-look # billede, stil og farver til en gruppe
     npm run test:menu      # menuen under et opkald, i flere vinduesstørrelser
     npm run test:voice     # støjfjernelse, støjgrænse, ringen om en selv og genveje (Linux: kræver xdotool)
     npm run test:watch     # se sammen, med udvidelsen i en browser mod efterlignede tjenester

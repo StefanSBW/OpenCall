@@ -1,6 +1,6 @@
 import {applyChange, cleanChange} from './changes.js'
 import {KEEP_DAYS} from './config.js'
-import {cleanGroup, isGroup, membersOf, mergeGroups, newGroup, setGroupName, setMember, shareable} from './groups.js'
+import {cleanGroup, isGroup, lookOfGroup, membersOf, mergeGroups, newGroup, pictureId, setGroupLook, setGroupName, setMember, shareable} from './groups.js'
 import {cleanMotion, cleanStyle} from './looks.js'
 
 const DAY = 86_400_000
@@ -46,6 +46,7 @@ export class People extends EventTarget {
   #online = new Map() // key → {at, busy}
   #outbox = new Map()
   #seen = new Set()
+  #asked = new Set() // whom we have asked for the picture of a group
   #db
   #mailbox = null
   #profile
@@ -219,9 +220,30 @@ export class People extends EventTarget {
     return group.key
   }
 
-  renameGroup(key, name) {
-    if (!cleanName(name) || cleanName(name) === this.groups.get(key).name.v) return
-    return this.#changeGroup(key, g => setGroupName(g, name, this.me))
+  /** How a group looks: {picture, motion, style, about, colour, emoji}. Until a new picture arrives, the old one stays. */
+  groupLook(key) {
+    const group = this.groups.get(key)
+    const {face, ...look} = lookOfGroup(group)
+    return {...look, picture: (face && group.picture?.data) ?? '', motion: face && face.id === group.picture?.id ? face.motion : null}
+  }
+
+  /** Changes what is given of {name, picture, motion, style, about, colour, emoji}, for everyone in the group. */
+  async customizeGroup(key, {name, picture, motion = null, ...look}) {
+    if (!this.inGroup(key)) return
+    let face
+    if (picture !== undefined) {
+      const data = cleanPicture(picture)
+      face = data ? {id: await pictureId(data), data} : null
+      look.face = face && {id: face.id, motion}
+    }
+    const old = this.groups.get(key)
+    const change = g => {
+      const named = cleanName(name) && cleanName(name) !== g.name.v ? setGroupName(g, name, this.me) : g
+      return {...setGroupLook(named, look, this.me), ...(face && {picture: face})}
+    }
+    if (JSON.stringify(change(old)) === JSON.stringify(old)) return
+    const isNew = face && face.id !== lookOfGroup(old).face?.id
+    await this.#changeGroup(key, change, isNew ? {act: 'picture', picture: face.data} : {})
   }
 
   addToGroup(key, keys) {
@@ -244,14 +266,15 @@ export class People extends EventTarget {
     await this.#saveGroup({...this.groups.get(key), hidden: true, unread: 0, last: undefined})
   }
 
-  async #changeGroup(key, change) {
+  /** `data` is something to send along with the change. */
+  async #changeGroup(key, change, data = {}) {
     if (!this.inGroup(key)) return
     const old = this.groups.get(key)
     const next = change(old)
     await this.#saveGroup({...old, ...next})
     await this.#noteChanges(old, next, this.me)
     // Also to those who were just removed, so they know.
-    this.#tellGroup(key, {}, undefined, [...new Set([...membersOf(old), ...membersOf(next)])].filter(k => k !== this.me))
+    this.#tellGroup(key, data, undefined, [...new Set([...membersOf(old), ...membersOf(next)])].filter(k => k !== this.me))
   }
 
   /** Sends something to the members of a group, always together with the group itself. */
@@ -261,6 +284,13 @@ export class People extends EventTarget {
 
   async #noteChanges(old, next, by) {
     if (next.name.v !== old.name.v) await this.#recordNote(next.key, {what: 'named', by, text: next.name.v})
+    const [was, is] = [old, next].map(lookOfGroup)
+    const changed = part => JSON.stringify(was[part]) !== JSON.stringify(is[part])
+    // These can also come from someone who only passes them on, so they say themselves who it was.
+    if (changed('face')) await this.#recordNote(next.key, {what: is.face ? 'pictured' : 'unpictured', by: next.look.face.by})
+    if (changed('about')) await this.#recordNote(next.key, {what: 'described', by: next.look.about.by, text: is.about})
+    const styled = ['style', 'colour', 'emoji'].find(changed)
+    if (styled) await this.#recordNote(next.key, {what: 'styled', by: next.look[styled].by})
     const before = membersOf(old)
     const after = membersOf(next)
     for (const who of after.filter(k => !before.includes(k))) await this.#recordNote(next.key, {what: 'joined', by, who})
@@ -497,10 +527,35 @@ export class People extends EventTarget {
       }
     }
     if (!isIn || !next.members[from]?.in) return
+    if (data.act === 'picture') await this.#onGroupPicture(raw.key, data.picture)
+    else if (data.act === 'ask') return this.#onAsked(from, raw.key, data.id)
+    this.#askForPicture(from, raw.key)
     if (data.act === 'say') {
       const id = cleanId(data.id) && `${from}:${data.id}`
       if (id && !(await this.#db.get('messages', id))) await this.#onSay(from, id, raw.key, data, at)
     } else if (data.act) await this.#onChange(from, raw.key, data.act, data, at)
+  }
+
+  async #onGroupPicture(key, raw) {
+    const data = cleanPicture(raw)
+    const {face} = lookOfGroup(this.groups.get(key))
+    if (!data || !face || (await pictureId(data)) !== face.id) return
+    await this.#saveGroup({...this.groups.get(key), picture: {id: face.id, data}})
+  }
+
+  /** The picture came before we did, or was lost on the way. Everyone in the group may have it. */
+  #askForPicture(from, key) {
+    const group = this.groups.get(key)
+    const {face} = lookOfGroup(group)
+    const mark = `${from}/${key}/${face?.id}`
+    if (!face || group.picture?.id === face.id || this.#asked.has(mark)) return
+    this.#asked.add(mark)
+    this.#tellGroup(key, {act: 'ask', id: face.id}, undefined, [from])
+  }
+
+  #onAsked(from, key, id) {
+    const {picture} = this.groups.get(key)
+    if (picture && picture.id === id) this.#tellGroup(key, {act: 'picture', picture: picture.data}, undefined, [from])
   }
 
   async #onChange(from, contact, act, data, at) {

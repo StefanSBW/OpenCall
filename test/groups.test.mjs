@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import {applyChange, cleanChange, reactionsOf} from '../src/renderer/changes.js'
-import {cleanGroup, membersOf, mergeGroups, newGroup, setGroupName, setMember} from '../src/renderer/groups.js'
+import {cleanGroup, lookOfGroup, membersOf, mergeGroups, newGroup, setGroupLook, setGroupName, setMember} from '../src/renderer/groups.js'
 import {friends, settle, texts, world} from './world.mjs'
 
 const [A, B, C, D] = 'abcd'.split('').map(c => c.repeat(64))
@@ -74,7 +74,7 @@ test('a group reaches everyone, also members who are not each other’s contacts
 test('a member who was away gets everything, and the group itself with it', async () => {
   const {w, a, b, c, key} = await club()
   c.off()
-  await a.people.renameGroup(key, 'Seriehulen')
+  await a.people.customizeGroup(key, {name: 'Seriehulen'})
   await b.people.say(key, 'mens du var væk')
   await settle()
   const [m] = (await b.people.messages(key, 99)).filter(m => m.kind === 'text')
@@ -187,4 +187,69 @@ test('someone with an older OpenCall is recognised', async () => {
   await a.people.accept(C)
   assert.equal(a.people.modern(C), false)
   assert.ok(b)
+})
+
+const PICTURE = 'data:image/jpeg;base64,/9j/AAAA'
+const OTHER = 'data:image/jpeg;base64,/9j/BBBB'
+const MOTION = {id: '01234567-89ab-cdef-0123-456789abcdef', size: 5000}
+const notes = async (n, key) => (await n.people.messages(key, 99)).filter(m => m.kind === 'note').map(m => m.what)
+
+test('a look ends the same whatever order it arrives in, and only holds what we know', () => {
+  const start = newGroup('Film', p(A, 'Anna'), [p(B, 'Bo')])
+  assert.equal(setGroupLook(start, {about: '', colour: ''}, A), start, 'nothing is chosen')
+  const changes = [
+    setGroupLook(start, {colour: '#FF0000', about: ' Hver  fredag '}, A),
+    setGroupLook(start, {colour: '#00ff00', emoji: '🎬'}, B),
+    setGroupLook(start, {style: {font: 'hand', frame: '#123456', evil: 1}}, B)
+  ]
+  const forward = changes.reduce(mergeGroups, start)
+  assert.deepEqual([...changes].reverse().reduce(mergeGroups, start).look, forward.look)
+  const {colour, ...rest} = lookOfGroup(forward)
+  assert.ok(['#ff0000', '#00ff00'].includes(colour))
+  assert.deepEqual(rest, {face: null, style: {font: 'hand', frame: '#123456'}, about: 'Hver fredag', emoji: '🎬'})
+  assert.deepEqual(cleanGroup(JSON.parse(JSON.stringify(forward))), forward)
+  // Someone with an older version sends the group without its look.
+  assert.deepEqual(mergeGroups(forward, start).look, forward.look)
+  const bad = part => cleanGroup({...start, look: {[part]: {v: {id: 'x', font: 'x'}, c: 1, by: A}, evil: {v: 1, c: 1, by: A}}})
+  for (const part of ['face', 'style', 'colour', 'emoji']) assert.deepEqual(lookOfGroup(bad(part)), lookOfGroup(start), part)
+  assert.equal(cleanGroup({...start, look: {colour: {v: '#ffffff', c: 1e13, by: A}}}).look, undefined)
+})
+
+test('everyone in a group sees how it looks, and can change it', async () => {
+  const {a, b, c, key} = await club()
+  await a.people.customizeGroup(key, {name: 'Filmklub', picture: PICTURE, motion: MOTION, about: 'Hver fredag', colour: '#ff0000'})
+  await settle()
+  await c.people.customizeGroup(key, {colour: '#00ff00', emoji: '🎬'})
+  await settle()
+  for (const n of [a, b, c]) {
+    assert.deepEqual(n.people.groupLook(key), {picture: PICTURE, motion: MOTION, about: 'Hver fredag', colour: '#00ff00', emoji: '🎬', style: null}, n.name)
+    assert.deepEqual((await notes(n, key)).slice(1), ['pictured', 'described', 'styled', 'styled'], n.name)
+  }
+  await b.people.customizeGroup(key, {picture: ''})
+  await settle()
+  assert.deepEqual([a.people.groupLook(key).picture, a.people.groupLook(key).motion], ['', null])
+  assert.equal((await notes(a, key)).at(-1), 'unpictured')
+})
+
+test('the picture only goes along when it is new, and whoever lacks it can get it from any member', async () => {
+  const {w, a, b, c, key} = await club()
+  await a.people.customizeGroup(key, {picture: PICTURE})
+  await settle()
+  w.log.length = 0
+  await b.people.say(key, 'flot')
+  await settle()
+  assert.ok(!JSON.stringify(w.log).includes(PICTURE))
+  // Dina comes later, while Anna, who chose it, is away.
+  const d = await w.join('Dina', D)
+  await b.people.add(D)
+  await settle()
+  await d.people.accept(B)
+  await settle()
+  a.off()
+  await b.people.addToGroup(key, [D])
+  await settle()
+  assert.equal(d.people.groupLook(key).picture, PICTURE)
+  // A picture other than the one that was chosen is not taken.
+  await d.people.receive(C, {id: 'z', type: 'group', data: {g: c.people.groups.get(key), act: 'picture', picture: OTHER}, at: w.now}, true)
+  assert.equal(d.people.groupLook(key).picture, PICTURE)
 })

@@ -13,8 +13,8 @@ const recent = () => {
   }
 }
 export const usedEmoji = emoji => localStorage.setItem('emojis', JSON.stringify([emoji, ...recent().filter(e => e !== emoji)].slice(0, KEEP)))
-/** The ones that are offered first when reacting. */
-export const quickEmojis = () => [...new Set([...recent().slice(0, 3), ...FIRST])].slice(0, 6)
+/** The ones that are offered first when reacting. A group's own comes before the others. */
+export const quickEmojis = own => [...new Set([...(own ? [own] : []), ...recent().slice(0, 3), ...FIRST])].slice(0, 6)
 
 let all = null
 let picked = null
@@ -66,6 +66,8 @@ export const openEmojis = async (anchor, pick) => {
   picked = pick
   search.value = ''
   draw()
+  // What is outside an open dialog can't be used.
+  ;(anchor.closest('dialog') ?? document.body).append(panel)
   panel.showPopover()
   placeBeside(panel, anchor)
   search.focus()

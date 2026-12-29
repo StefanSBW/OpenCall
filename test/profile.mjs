@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {_electron} from 'playwright-core'
-import {addEachOther, createProfile} from './helpers.mjs'
+import {addEachOther, createProfile, testGif} from './helpers.mjs'
 import {startRelay} from './relay.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url)).replace(/[\\/]$/, '')
@@ -47,37 +47,6 @@ const until = async (what, check, ms = 30000) => {
   throw new Error(`Timed out: ${what} (${JSON.stringify(last)})`)
 }
 
-/** A GIF, 80 wide and 40 high, that is red to the left and changes between blue and green to the right. */
-const testGif = frames => {
-  const [w, h] = [80, 40]
-  const bytes = [...Buffer.from('GIF89a'), w, 0, h, 0, 0x91, 0, 0, 255, 0, 0, 0, 0, 255, 0, 200, 0, 0, 0, 0, 0x21, 0xff, 11, ...Buffer.from('NETSCAPE2.0'), 3, 1, 0, 0, 0]
-  for (let f = 0; f < frames; f++) {
-    bytes.push(0x21, 0xf9, 4, 0, 10, 0, 0, 0, 0x2c, 0, 0, 0, 0, w, 0, h, 0, 0, 2)
-    // Without compression: a clear code before every other pixel keeps all codes three bits long.
-    let [bits, filled, data] = [0, 0, []]
-    const put = code => {
-      bits |= code << filled
-      filled += 3
-      while (filled >= 8) {
-        data.push(bits & 255)
-        bits >>= 8
-        filled -= 8
-      }
-    }
-    for (let i = 0; i < w * h; i++) {
-      if (i % 2 === 0) put(4)
-      put(i % w < w / 2 ? 0 : 1 + (f % 2))
-    }
-    put(5)
-    data.push(bits & 255)
-    while (data.length) {
-      const block = data.splice(0, 255)
-      bytes.push(block.length, ...block)
-    }
-    bytes.push(0)
-  }
-  return Buffer.from([...bytes, 0x3b])
-}
 /** The colour in the middle of what an element shows, as 'red', 'green' or 'blue'. */
 const colourOf = (p, selector) =>
   p.page.evaluate(async selector => {

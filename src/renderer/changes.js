@@ -1,6 +1,6 @@
 const MAX_REACTIONS = 10
 
-const cleanEmoji = raw => [...new Set(Array.isArray(raw) ? raw : [])].filter(e => typeof e === 'string' && e && e.length <= 24 && !/[\s\w<>]/.test(e)).slice(0, MAX_REACTIONS)
+export const cleanEmoji = raw => [...new Set(Array.isArray(raw) ? raw : [])].filter(e => typeof e === 'string' && e && e.length <= 24 && !/[\s\w<>]/.test(e)).slice(0, MAX_REACTIONS)
 
 /** A change to a message, as it came from another person's program. */
 export const cleanChange = (act, by, data, at, maxText) => {
