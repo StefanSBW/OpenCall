@@ -7,6 +7,7 @@ onmessage = async ({data: {readable, writable, fps}}) => {
   let at = 0 // when we sent one
   let stamp = 0 // its time in microseconds
   let timer = 0
+  let beat = 0 // when the next repeat is due
   let done = false
 
   const end = () => {
@@ -31,9 +32,11 @@ onmessage = async ({data: {readable, writable, fps}}) => {
   }
   const repeat = () => {
     if (done || !last) return
-    const late = performance.now() - at
-    send(new VideoFrame(last, {timestamp: Math.round(stamp + late * 1000)}))
-    wait(gap - (late % gap) / 2)
+    const now = performance.now()
+    send(new VideoFrame(last, {timestamp: Math.round(stamp + (now - at) * 1000)}))
+    // Timers are often late. Aiming for a fixed beat keeps that from adding up.
+    beat = Math.max(beat + gap, now)
+    wait(beat - now)
   }
 
   writer.closed.catch(() => {}).then(end)
@@ -48,7 +51,8 @@ onmessage = async ({data: {readable, writable, fps}}) => {
       last = new VideoFrame(frame, {timestamp: Math.max(frame.timestamp, stamp + 1)})
       frame.close()
       send(last.clone())
-      wait(gap * 1.5) // a new one is expected before that
+      beat = at + gap * 1.5 // a new one is expected before that
+      wait(beat - at)
     }
   } catch (err) {
     console.warn('refill', err)
