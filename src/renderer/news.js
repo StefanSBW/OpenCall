@@ -4,7 +4,7 @@
  */
 export const NEWS = [
   {
-    version: '0.11.0',
+    version: '0.12.0',
     items: [
       ['Opkald og chat på én gang', 'Opkaldet ligger øverst med samtalen under. Træk i kanten mellem dem for at give den ene mere plads, eller skjul chatten med taleboblen.'],
       ['Dine knapper samlet ét sted', 'Nederst til venstre finder du din profil og indstillinger og under et opkald også mikrofon, lyd, kamera, skærmdeling og læg på.'],
