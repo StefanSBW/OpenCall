@@ -23,121 +23,132 @@
 </main>
 
 <div id="app" hidden>
-  <main id="call" hidden>
-    <header id="call-head"><b id="call-title"></b><span id="call-time"></span></header>
-    <div id="watch-bar" hidden>
-      <button id="watch-play" class="icon"></button>
-      <span class="lines"><b id="watch-title"></b><small id="watch-status" role="status"></small></span>
-      <button id="watch-open">Åbn i browseren</button>
-      <button id="watch-stop">Stop for alle</button>
+  <aside id="people">
+    <button id="open-search" title="Søg i samtaler (Ctrl+F)">Søg i samtaler</button>
+    <button type="button" id="update" class="primary" hidden></button>
+    <nav id="places" aria-label="Genveje">
+      <button id="new-call" class="wide"></button>
+      <button id="open-files" class="wide"><span class="badge" hidden></span></button>
+      <button id="open-room" class="wide"></button>
+    </nav>
+    <div id="talks">
+      <div id="requests"></div>
+      <div id="groups-head" class="section"><h2>Grupper</h2><button id="new-group" class="icon" title="Ny gruppe" aria-label="Ny gruppe"></button></div>
+      <div id="groups"></div>
+      <div class="section"><h2>Kontakter</h2><button id="add-contact" class="icon" title="Tilføj kontakt" aria-label="Tilføj kontakt"></button></div>
+      <div id="contacts"></div>
     </div>
-    <div id="film" hidden></div>
-    <section id="stage"></section>
-    <section id="tiles"></section>
-    <div id="waiting">
-      <h2>Venter på de andre</h2>
-      <div id="waiting-room">
-        <p>Send dem rumkoden:</p>
-        <button id="copy-code" class="code-button" title="Kopiér rumkoden"></button>
-      </div>
-      <div id="waiting-group">
-        <p>De andre i gruppen kan se, at du er her, og hoppe ind, når de vil.</p>
-        <button id="ring-group" class="primary">Ring til dem</button>
-      </div>
-      <p id="relay-status" class="hint"></p>
+    <div id="backup-hint" hidden>
+      <p></p>
+      <button type="button" id="hint-open" class="link">Lav sikkerhedskopi</button>
+      <button type="button" id="hint-close" class="link">Ikke nu</button>
     </div>
-    <nav id="controls" aria-label="Opkald">
+  </aside>
+
+  <section id="dock" aria-label="Dig og opkaldet">
+    <div id="in-call">
+      <header>
+        <span class="lines"><b>I opkald <span id="call-time"></span></b><small id="call-title"></small></span>
+        <button id="call-settings" class="icon" title="Lyd og billede" aria-label="Lyd og billede"></button>
+        <button id="leave" class="icon" title="Forlad opkaldet" aria-label="Forlad opkaldet"></button>
+      </header>
+      <nav id="controls" aria-label="Opkald">
+        <button id="toggle-cam" title="Kamera (V)"></button>
+        <button id="toggle-screen" title="Del skærm (S)"></button>
+        <button id="toggle-watch" title="Se sammen (W)" aria-label="Se sammen"></button>
+        <button id="invite" title="Ring en kontakt op" aria-label="Ring en kontakt op"></button>
+        <button id="toggle-panel" title="Chat (C)" aria-label="Chat"><span class="badge" hidden></span></button>
+      </nav>
+    </div>
+    <div id="self">
+      <button id="me" title="Din profil">
+        <span class="avatar"></span>
+        <span class="lines"><b></b><small id="connection"></small></span>
+      </button>
       <button id="toggle-mic" title="Mikrofon (M)"></button>
       <button id="toggle-deaf" title="Lyd fra de andre (D)"></button>
-      <button id="toggle-cam" title="Kamera (V)"></button>
-      <button id="toggle-screen" title="Del skærm (S)"></button>
-      <button id="toggle-watch" title="Se sammen (W)" aria-label="Se sammen"></button>
-      <button id="invite" title="Ring en kontakt op" aria-label="Ring en kontakt op"></button>
-      <button id="toggle-panel" title="Chat (C)" aria-label="Chat"><span class="badge" hidden></span></button>
-      <button id="call-settings" title="Lyd og billede" aria-label="Lyd og billede"></button>
-      <button id="leave" class="danger" title="Forlad opkaldet" aria-label="Forlad opkaldet"></button>
-    </nav>
-  </main>
-
-  <div id="home">
-    <div id="home-inner">
-      <aside id="people">
-        <header>
-          <button id="me" title="Din profil">
-            <span class="avatar"></span>
-            <span class="lines"><b></b><small id="connection"></small></span>
-          </button>
-          <button id="open-search" class="icon" title="Søg i samtaler (Ctrl+F)" aria-label="Søg i samtaler"></button>
-          <button id="open-settings" class="icon" title="Indstillinger" aria-label="Indstillinger"></button>
-        </header>
-        <button type="button" id="update" class="primary" hidden></button>
-        <div id="talks">
-          <div id="requests"></div>
-          <div id="groups-head" class="section"><h2>Grupper</h2><button id="new-group" class="icon" title="Ny gruppe" aria-label="Ny gruppe"></button></div>
-          <div id="groups"></div>
-          <div class="section"><h2>Kontakter</h2><button id="add-contact" class="icon" title="Tilføj kontakt" aria-label="Tilføj kontakt"></button></div>
-          <div id="contacts"></div>
-        </div>
-        <div id="backup-hint" hidden>
-          <p></p>
-          <button type="button" id="hint-open" class="link">Lav sikkerhedskopi</button>
-          <button type="button" id="hint-close" class="link">Ikke nu</button>
-        </div>
-        <footer>
-          <button id="open-files" class="wide"><span class="badge" hidden></span></button>
-          <button id="new-call" class="wide"></button>
-          <button id="open-room" class="wide"></button>
-        </footer>
-      </aside>
-
-      <section id="talk">
-        <div id="no-talk">
-          <h2></h2>
-          <p></p>
-          <div id="first-steps">
-            <button id="own-code" class="primary">Kopiér din kontaktkode</button>
-            <button id="first-contact">Tilføj kontakt</button>
-          </div>
-        </div>
-        <header id="talk-head">
-          <button id="back" class="icon" title="Tilbage" aria-label="Tilbage til kontakter"></button>
-          <span class="avatar"></span>
-          <span class="lines"><b id="talk-name"></b><small id="talk-status"></small></span>
-          <button id="ring-video" class="icon" title="Videoopkald" aria-label="Videoopkald"></button>
-          <button id="ring" class="icon" title="Ring op" aria-label="Ring op"></button>
-          <button id="talk-more" class="icon" title="Mere" aria-label="Mere"></button>
-        </header>
-        <div id="messages" role="log" tabindex="0"></div>
-        <button id="to-end" class="icon" title="Til de nyeste" aria-label="Til de nyeste" hidden></button>
-        <div id="attached" hidden></div>
-        <div id="about" hidden>
-          <span class="lines"><b></b><span></span></span>
-          <button type="button" id="about-close" class="icon" title="Annuller (Esc)" aria-label="Annuller"></button>
-        </div>
-        <div id="mentions" role="listbox" aria-label="Medlemmer" hidden></div>
-        <form id="composer">
-          <button type="button" id="attach" class="icon" title="Send billede eller fil" aria-label="Send billede eller fil"></button>
-          <textarea id="text" rows="1" maxlength="4000"></textarea>
-          <button type="button" id="emoji" class="icon" title="Emoji" aria-label="Emoji"></button>
-          <button type="submit" id="send" class="icon" title="Send" aria-label="Send"></button>
-        </form>
-        <p id="no-write" class="hint" hidden>Du kan læse samtalen, men ikke skrive i den længere.</p>
-        <p id="typing" aria-live="polite"></p>
-      </section>
-
-      <section id="files" aria-labelledby="files-title">
-        <header>
-          <button id="files-back" class="icon" title="Tilbage" aria-label="Tilbage til kontakter"></button>
-          <h2 id="files-title">Filer</h2>
-          <button type="button" id="share-file" class="primary">Del en fil</button>
-        </header>
-        <div id="file-lists">
-          <p id="no-files" class="hint">Del en fil, så kan dem, du vælger, hente den direkte fra din computer. Filen bliver liggende, hvor den er, og kan hentes, når I begge er online. Delingen stopper af sig selv, når alle har hentet den.</p>
-          <div><h3>Delt med dig</h3><ul id="files-theirs"></ul></div>
-          <div><h3>Delt af dig</h3><ul id="files-mine"></ul></div>
-        </div>
-      </section>
+      <button id="open-settings" class="icon" title="Indstillinger" aria-label="Indstillinger"></button>
     </div>
+  </section>
+
+  <div id="main">
+    <main id="call" hidden>
+      <div id="watch-bar" hidden>
+        <button id="watch-play" class="icon"></button>
+        <span class="lines"><b id="watch-title"></b><small id="watch-status" role="status"></small></span>
+        <button id="watch-open">Åbn i browseren</button>
+        <button id="watch-stop">Stop for alle</button>
+      </div>
+      <div id="film" hidden></div>
+      <section id="stage"></section>
+      <section id="tiles"></section>
+      <div id="waiting">
+        <h2>Venter på de andre</h2>
+        <div id="waiting-room">
+          <p>Send dem rumkoden:</p>
+          <button id="copy-code" class="code-button" title="Kopiér rumkoden"></button>
+        </div>
+        <div id="waiting-group">
+          <p>De andre i gruppen kan se, at du er her, og hoppe ind, når de vil.</p>
+          <button id="ring-group" class="primary">Ring til dem</button>
+        </div>
+        <p id="relay-status" class="hint"></p>
+      </div>
+    </main>
+    <div id="split" role="separator" aria-orientation="horizontal" aria-label="Højden på opkaldet" aria-valuemin="25" aria-valuemax="80" tabindex="0" title="Træk for at ændre højden. Dobbeltklik nulstiller."></div>
+    <section id="talk">
+      <div id="no-talk">
+        <h2></h2>
+        <p></p>
+        <div id="first-steps">
+          <button id="own-code" class="primary">Kopiér din kontaktkode</button>
+          <button id="first-contact">Tilføj kontakt</button>
+        </div>
+      </div>
+      <header id="talk-head">
+        <button id="back" class="icon" title="Tilbage" aria-label="Tilbage til kontakter"></button>
+        <span class="avatar"></span>
+        <span class="lines"><b id="talk-name"></b><small id="talk-status"></small></span>
+        <button id="ring-video" class="icon" title="Videoopkald" aria-label="Videoopkald"></button>
+        <button id="ring" class="icon" title="Ring op" aria-label="Ring op"></button>
+        <button id="toggle-crew" class="icon" title="Medlemmer" aria-label="Medlemmer"></button>
+        <button id="talk-more" class="icon" title="Mere" aria-label="Mere"></button>
+      </header>
+      <div id="talk-body">
+        <div id="chat">
+          <div id="messages" role="log" tabindex="0"></div>
+          <button id="to-end" class="icon" title="Til de nyeste" aria-label="Til de nyeste" hidden></button>
+          <div id="attached" hidden></div>
+          <div id="about" hidden>
+            <span class="lines"><b></b><span></span></span>
+            <button type="button" id="about-close" class="icon" title="Annuller (Esc)" aria-label="Annuller"></button>
+          </div>
+          <div id="mentions" role="listbox" aria-label="Medlemmer" hidden></div>
+          <form id="composer">
+            <button type="button" id="attach" class="icon" title="Send billede eller fil" aria-label="Send billede eller fil"></button>
+            <textarea id="text" rows="1" maxlength="4000"></textarea>
+            <button type="button" id="emoji" class="icon" title="Emoji" aria-label="Emoji"></button>
+            <button type="submit" id="send" class="icon" title="Send" aria-label="Send"></button>
+          </form>
+          <p id="no-write" class="hint" hidden>Du kan læse samtalen, men ikke skrive i den længere.</p>
+          <p id="typing" aria-live="polite"></p>
+        </div>
+        <aside id="crew" aria-label="Medlemmer"></aside>
+      </div>
+    </section>
+
+    <section id="files" aria-labelledby="files-title">
+      <header>
+        <button id="files-back" class="icon" title="Tilbage" aria-label="Tilbage til kontakter"></button>
+        <h2 id="files-title">Filer</h2>
+        <button type="button" id="share-file" class="primary">Del en fil</button>
+      </header>
+      <div id="file-lists">
+        <p id="no-files" class="hint">Del en fil, så kan dem, du vælger, hente den direkte fra din computer. Filen bliver liggende, hvor den er, og kan hentes, når I begge er online. Delingen stopper af sig selv, når alle har hentet den.</p>
+        <div><h3>Delt med dig</h3><ul id="files-theirs"></ul></div>
+        <div><h3>Delt af dig</h3><ul id="files-mine"></ul></div>
+      </div>
+    </section>
   </div>
 </div>
 
@@ -284,7 +295,7 @@
     <label for="group-about">Beskrivelse</label>
     <input id="group-about" maxlength="140" placeholder="Hvad er gruppen til?">
     <div class="group">
-      <div id="chat-preview" aria-hidden="true"><p>Hvad skal vi i aften?</p><p class="mine">Det samme som i går!</p></div>
+      <div id="chat-preview" aria-hidden="true"><b>Anna</b><p>Hvad skal vi i aften?</p><b>Bo</b><p>Det samme som i går!</p></div>
       <fieldset id="group-colour"><legend>Farve i chatten</legend><div class="colours"></div></fieldset>
       <fieldset><legend>Emoji i baggrunden</legend>
         <div class="row"><button type="button" id="group-emoji"></button><button type="button" id="drop-group-emoji" class="link">Fjern</button></div>

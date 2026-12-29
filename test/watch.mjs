@@ -122,7 +122,6 @@ try {
     console.log(`     apart after a while: ${Math.round(Math.abs(a.pos - b.pos) * 1000)} ms`)
 
     // ---------- YouTube, from a link in the chat ----------
-    await anna.page.click('#toggle-panel')
     await anna.page.fill('#text', 'Se den her https://youtu.be/dQw4w9WgXcQ?t=3')
     await anna.page.press('#text', 'Enter')
     await anna.page.locator('.message').last().hover()

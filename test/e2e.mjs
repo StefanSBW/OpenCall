@@ -211,8 +211,10 @@ try {
   await bo.page.click('#toggle-screen')
   await until('the screen goes away when Bo stops', async () => (await count(anna.page, '.tile.screen')) === 0)
 
+  await bo.page.click('#toggle-panel')
+  assert.equal(await bo.page.isVisible('#talk'), false)
   await anna.page.keyboard.press('c')
-  await anna.page.waitForSelector('#home', {state: 'visible'})
+  await anna.page.waitForSelector('#talk', {state: 'visible'})
   if (await anna.page.isVisible('#back')) await anna.page.click('#back')
   await say(anna, bo, 'Kan du skrue op?')
   await until('the chat works during a call', async () => (await status(anna, 'Kan du skrue op?')).includes('Leveret'))

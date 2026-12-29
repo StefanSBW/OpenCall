@@ -4,6 +4,15 @@
  */
 export const NEWS = [
   {
+    version: '0.11.0',
+    items: [
+      ['Opkald og chat på én gang', 'Opkaldet ligger øverst med samtalen under. Træk i kanten mellem dem for at give den ene mere plads, eller skjul chatten med taleboblen.'],
+      ['Dine knapper samlet ét sted', 'Nederst til venstre finder du din profil og indstillinger og under et opkald også mikrofon, lyd, kamera, skærmdeling og læg på.'],
+      ['Se, hvem der er med', 'En gruppes medlemmer står til højre for chatten, og du kan se, hvem der er i opkald eller deler skærm.'],
+      ['En chat, der er nemmere at følge', 'Alle beskeder står til venstre med navn, billede og tidspunkt.']
+    ]
+  },
+  {
     version: '0.10.0',
     items: [
       ['Gør gruppen til jeres egen', 'Giv den et billede eller en GIF, en beskrivelse, en ramme og et navn i jeres egen stil. Åbn gruppen, tryk på de tre prikker, og vælg Tilpas gruppen.'],
@@ -22,7 +31,7 @@ export const NEWS = [
     items: [
       ['GIF som profilbillede', 'Den bevæger sig, når du er online, og i et opkald, når du taler. Er du offline, står den stille i dæmpede farver. Kontakterne henter den direkte fra dig, når I begge er online.'],
       ['Tilpas dit billede', 'Flyt, zoom og drej billedet, før du bruger det. Billederne er også blevet skarpere.'],
-      ['Dit navn på din måde', 'Vælg skrifttype, tykkelse, kursiv og farve, og sæt en farvet ramme om billedet. Tryk på dit navn øverst til venstre.'],
+      ['Dit navn på din måde', 'Vælg skrifttype, tykkelse, kursiv og farve, og sæt en farvet ramme om billedet. Tryk på dit navn nederst til venstre.'],
       ['Du bestemmer, hvad du ser', 'Andres stil og GIF’er kan slås fra under Indstillinger og Generelt.']
     ]
   },

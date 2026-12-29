@@ -1,6 +1,7 @@
 import {MAILBOX_RELAYS} from './config.js'
 import {callEvents, callSize, callState, currentCall, endCall, enterCall, hasGuest, inThisCall, looksChanged, othersHere, setGuest, watchTogether} from './call.js'
 import {choosePicture} from './cropper.js'
+import {Crew} from './crew.js'
 import {openDb} from './db.js'
 import {openEmojis} from './emoji.js'
 import {contactCode, parseContactCode} from './envelope.js'
@@ -325,7 +326,7 @@ const talk = new TalkView({
   people, files, calls,
   actions: {open: key => reveal(() => talk.show(key)), share: shareWith, joinGroup: key => joinGroup(key), menu: key => talkMenu(key), watch: () => (currentCall() ? watchTogether : null)}
 })
-/** In a call, chats and files are beside it, where they may be closed. */
+/** In a call, chats and files are under it, where they may be closed. */
 const reveal = show => {
   if (currentCall()) document.body.classList.add('panel')
   return show()
@@ -333,16 +334,27 @@ const reveal = show => {
 const showFiles = () =>
   reveal(() => {
     talk.show(null)
-    $('home-inner').classList.add('filing')
+    $('app').classList.add('filing')
     filesView.render()
   })
 /** Names and pictures are to be shown in another way. */
 const redraw = () => {
   drawProfile()
   talk.redraw()
+  crew.draw({again: true})
   looksChanged()
 }
 files.addEventListener('motion', redraw)
+const crew = new Crew({
+  people, calls,
+  actions: {
+    open: key => (key === profile.key ? $('me').click() : people.canOpen(key) ? reveal(() => talk.show(key)) : openMembers(talk.open)),
+    add: key => addMembers(key),
+    all: key => openMembers(key),
+    group: () => talk.open,
+    connected: () => connected
+  }
+})
 const filesView = new FilesView({files, people, pick: pickReceivers, back: () => talk.show(null)})
 $('open-files').onclick = showFiles
 addEventListener('focus', () => filesView.render())
@@ -529,10 +541,12 @@ const drawMembers = () => {
   $('add-members').disabled = all.length >= MAX_MEMBERS
 }
 people.addEventListener('change', () => $('members').open && drawMembers())
-$('add-members').onclick = async () => {
-  const key = membersFor
-  const inside = membersOf(people.groups.get(key))
+$('add-members').onclick = () => {
   $('members').close()
+  addMembers(membersFor)
+}
+const addMembers = async key => {
+  const inside = membersOf(people.groups.get(key))
   const keys = await choosePeople({
     title: `Tilføj til ${nameOf(people.groups.get(key))}`, button: 'Tilføj', room: MAX_MEMBERS - inside.length, note: tooOld,
     leaveOut: k => inside.includes(k), none: 'Alle dine kontakter er allerede med.'
@@ -658,7 +672,7 @@ const find = async () => {
     row.append(avatar, lines, make('small', '', listTime(m.at)))
     row.onclick = () => {
       $('finder').close()
-      $('home-inner').classList.remove('filing')
+      $('app').classList.remove('filing')
       reveal(() => talk.jumpTo(m))
     }
     return row
@@ -682,14 +696,26 @@ addEventListener('keydown', e => {
 const usedCodes = new Set()
 let resuming = false
 
-/** Joins a call, and tells the user if it can't start. */
+const hasPanel = () => document.body.classList.contains('panel')
+const ROOMY = matchMedia('(min-width: 761px)') // the same width as in style.css
+
+/** Shows the chat that belongs to a call under it. Without one, or in a small window, the call gets all the room. */
+const showUnder = key => {
+  const panel = Boolean(key) && people.canOpen(key) && ROOMY.matches
+  document.body.classList.toggle('panel', panel)
+  // The keys for the microphone and so on only work outside a text field, so stay out of it unless something is being written.
+  if (panel && (talk.open !== key || filesView.open)) talk.show(key, {focus: false})
+  if (document.activeElement === $('text') && !$('text').value) $('text').blur()
+}
+
+/** Joins a call, and tells the user if it can't start. `panel` leaves what is under the call as it was. */
 const join = async options => {
   $('settings').close() // it would cover the call, and may be using the camera
   // Coming back to a room needs a new identity there, or the others mistake us for the old connection.
   // Only a fresh page has one, so pick up from here after a reload.
   if (usedCodes.has(options.code)) {
     resuming = true
-    sessionStorage.setItem('resume', JSON.stringify({...options, talk: talk.open, panel: document.body.classList.contains('panel'), drafts: talk.drafts}))
+    sessionStorage.setItem('resume', JSON.stringify({...options, panel: options.panel ?? (currentCall() ? hasPanel() : undefined), talk: talk.open, drafts: talk.drafts}))
     await endCall()
     location.reload()
     return false
@@ -699,6 +725,8 @@ const join = async options => {
     await enterCall({...options, profile})
     if (!currentCall()) return false
     if (options.group) calls.enter(options.group, options.code)
+    if (options.panel === undefined) showUnder(options.group ?? options.from ?? options.to)
+    else document.body.classList.toggle('panel', options.panel)
     return true
   } catch (err) {
     console.error(err)
@@ -724,7 +752,7 @@ const moveGroup = async code => {
   const {group, title} = currentCall() ?? {}
   if (busy || !group || currentCall().code === code) return
   busy = true
-  await join({code, contacts: true, group, title, ...callState()})
+  await join({code, contacts: true, group, title, panel: hasPanel(), ...callState()})
   busy = false
 }
 calls.addEventListener('switch', ({detail: {code}}) => moveGroup(code))
@@ -754,7 +782,7 @@ const call = async (keys, video = false) => {
   if (callSize() + keys.length > MAX_CALL) return notify(`Der kan højst være ${MAX_CALL} i et opkald.`)
   busy = true
   try {
-    if (!currentCall() && !(await join({code: newRoomCode(), contacts: true, video}))) return
+    if (!currentCall() && !(await join({code: newRoomCode(), contacts: true, video, to: keys.length === 1 ? keys[0] : undefined}))) return
   } finally {
     busy = false
   }
@@ -962,7 +990,7 @@ setInterval(refreshBackup, 3_600_000)
 
 // ---------- Everything else ----------
 
-for (const [id, icon] of [['open-settings', 'settings'], ['call-settings', 'settings'], ['invite', 'addPerson'], ['open-search', 'search'], ['new-group', 'plus'], ['add-contact', 'addPerson']]) $(id).innerHTML = icons[icon]
+for (const [id, icon] of [['open-settings', 'gear'], ['call-settings', 'settings'], ['invite', 'addPerson'], ['open-search', 'search'], ['new-group', 'plus'], ['toggle-crew', 'people'], ['add-contact', 'addPerson']]) $(id).insertAdjacentHTML('afterbegin', icons[icon])
 $('toggle-panel').insertAdjacentHTML('afterbegin', icons.chat)
 for (const [id, icon, text] of [['open-files', 'shared', 'Filer'], ['new-call', 'people', 'Nyt opkald'], ['open-room', 'key', 'Rumkode']]) {
   $(id).insertAdjacentHTML('afterbegin', icons[icon])
@@ -973,6 +1001,35 @@ $('toggle-panel').onclick = () => {
   // It is the chat that is asked for, so if there is none, take the one with those in the call.
   if (open && (filesView.open || !talk.open)) return talk.show(currentCall().group ?? friends().find(c => inThisCall(c.key) || hasGuest(c.key))?.key ?? null)
   talk.render()
+}
+
+// ---------- The height of the call ----------
+
+const setSplit = (percent, save) => {
+  const split = Math.round(Math.min(80, Math.max(25, percent)))
+  $('main').style.setProperty('--split', `${split}%`)
+  $('split').ariaValueNow = String(split)
+  if (save) savePrefs({split})
+  return split
+}
+let split = setSplit(prefs.split)
+$('split').onpointerdown = e => {
+  $('split').setPointerCapture(e.pointerId)
+  $('split').onpointermove = e => {
+    const {top, height} = $('main').getBoundingClientRect()
+    split = setSplit(((e.clientY - top) / height) * 100)
+  }
+}
+$('split').onlostpointercapture = () => {
+  $('split').onpointermove = null
+  setSplit(split, true)
+}
+$('split').ondblclick = () => (split = setSplit(58, true))
+$('split').onkeydown = e => {
+  const step = {ArrowUp: -4, ArrowDown: 4}[e.key]
+  if (!step) return
+  e.preventDefault()
+  split = setSplit(split + step, true)
 }
 
 $('open-settings').onclick = () => openSettings(files, 'general')
@@ -1005,10 +1062,9 @@ const resume = sessionStorage.getItem('resume')
 sessionStorage.removeItem('resume')
 if (!resume) newsAfterUpdate()
 else {
-  const {talk: open, panel, drafts, ...options} = JSON.parse(resume)
+  const {talk: open, drafts, ...options} = JSON.parse(resume)
   talk.drafts = drafts
   if (open) talk.show(open)
   const joined = await join(options)
-  document.body.classList.toggle('panel', joined && panel)
   if (joined && options.from) welcome(options.from)
 }

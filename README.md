@@ -16,6 +16,8 @@ Fra version 0.2.0 henter programmet selv nye versioner. De installeres, når pro
 
 4. Tryk på plusset ved "Grupper" for at lave en fast gruppe. Den har sin egen chat og sit eget opkald, som medlemmerne kan hoppe ind og ud af. Alle i en gruppe skal have version 0.6.0 eller nyere. Under de tre prikker kan I give gruppen billede, navnestil, beskrivelse, chatfarve og emoji.
 
+Under et opkald ligger samtalen under billederne, og kanten imellem dem kan trækkes op og ned. Knapperne til opkaldet er nederst til venstre ved din profil. En gruppes medlemmer står til højre for chatten.
+
 Når vinduet lukkes, kører OpenCall videre ved uret, så andre kan ringe. Det kan slås fra under indstillinger. En rumkode kan stadig bruges til at mødes med nogen, der ikke er kontakter.
 
 ## Se sammen
@@ -86,7 +88,7 @@ Kræver Node.js 22 eller nyere.
     npm run test:groups    # fem programmer i en gruppe
     npm run test:profile   # GIF, tilpasning af billedet og navnets stil
     npm run test:group-look # billede, stil og farver til en gruppe
-    npm run test:menu      # menuen under et opkald, i flere vinduesstørrelser
+    npm run test:menu      # menu, opkald, chat og knapper under et opkald, i flere vinduesstørrelser
     npm run test:voice     # støjfjernelse, støjgrænse, ringen om en selv og genveje (Linux: kræver xdotool)
     npm run test:watch     # se sammen, med udvidelsen i en browser mod efterlignede tjenester
     npm run test:files     # billeder, delte filer, kryptering og sikkerhedskopi
@@ -113,4 +115,4 @@ Kræver Node.js 22 eller nyere.
 - `src/renderer/looks.js` er navnets stil og skrifttyperne, `style-editor.js` er der, man vælger den, `cropper.js` tilpasser billedet, og `motion.js` laver og afspiller animationen.
 - `src/renderer/mailbox.js` og `envelope.js` er forbindelsen til serverne og krypteringen.
 - `src/main/tor.cjs` kører Tor og sender forbindelserne til serverne gennem det.
-- `src/renderer/app.js` binder det hele sammen. `call.js`, `talk.js`, `tile.js` og `settings.js` er brugerfladen.
+- `src/renderer/app.js` binder det hele sammen. `call.js`, `talk.js`, `crew.js`, `tile.js` og `settings.js` er brugerfladen.
