@@ -36,5 +36,15 @@ for (const {unicode, label, tags = [], group, order} of emojis.filter(e => known
 }
 await writeFile(path('dist/emoji.json'), JSON.stringify(groups))
 
+// Fonts for people's names. They come with the program, so a name looks the same to everyone.
+await mkdir(path('dist/fonts'))
+const fonts = Object.entries(JSON.parse(await readFile(path('package.json'), 'utf8')).devDependencies).map(([name]) => name).filter(name => name.startsWith('@fontsource'))
+for (const name of fonts) {
+  const short = name.split('/')[1]
+  const file = `${short}-latin-${name.startsWith('@fontsource-variable') ? 'wght' : '400'}-normal.woff2`
+  await cp(path(`node_modules/${name}/files/${file}`), path(`dist/fonts/${short}.woff2`))
+  await cp(path(`node_modules/${name}/LICENSE`), path(`dist/fonts/${short}.LICENSE.txt`))
+}
+
 for (const f of ['index.html', 'style.css']) await cp(path(`src/renderer/${f}`), path(`dist/${f}`))
 await cp(path('build/icon.png'), path('dist/icon.png'))

@@ -5,7 +5,7 @@ import {isOnlyEmoji, parseText, plainText} from './format.js'
 import {isGroup} from './groups.js'
 import {icons} from './icons.js'
 import {youtubeId} from './sites.js'
-import {$, make, notify, setAvatar} from './ui.js'
+import {$, drawName, make, notify, setAvatar} from './ui.js'
 
 const PAGE = 100
 const TYPING_MS = 3000 // how often we tell that we are writing
@@ -25,7 +25,7 @@ const callLength = s => (s < 60 ? 'under et minut' : s < 3600 ? `${Math.round(s 
 const isEvent = m => !['text', 'picture', 'deleted'].includes(m.kind)
 
 export const nameOf = person => (isGroup(person?.key) ? person.name.v || 'Gruppe' : person?.name || `${contactCode(person.key).slice(0, 12)}…`)
-const lookOf = talk => ({key: isGroup(talk.key) ? talk.key.slice(2) : talk.key, picture: talk.picture ?? '', name: nameOf(talk)})
+const lookOf = talk => ({key: isGroup(talk.key) ? talk.key.slice(2) : talk.key, picture: talk.picture ?? '', style: talk.style, name: nameOf(talk)})
 
 /** Text with its formatting. Nothing in a message is ever treated as HTML. */
 export const drawText = (text, people = [], me = '') => {
@@ -72,6 +72,7 @@ export class TalkView {
   #about = null // {what: 'reply' | 'edit', message}
   #typing = new Map() // chat → Map(person → when)
   #toldTyping = 0
+  #faces = new Map() // who → their picture in the list, kept so one that moves doesn't start over
   #newFrom = null // the first unread message when the chat was opened
 
   /** actions: {open(key), share(files, keys), joinGroup(key), menu(key) → items, watch(address) or null} */
@@ -176,6 +177,12 @@ export class TalkView {
     this.#markRead()
   }
 
+  /** Draws everything again, when names and pictures are to be shown in another way. */
+  redraw() {
+    this.render()
+    if (this.open) this.#renderMessages()
+  }
+
   // ---------- The list ----------
 
   #renderList() {
@@ -193,15 +200,19 @@ export class TalkView {
     if (active) $('people').querySelector(`button[data-key="${active}"]`)?.focus()
   }
 
-  #lines(top, bottom) {
+  #lines(talk, bottom) {
     const lines = make('span', 'lines')
-    lines.append(make('b', '', top), make('small', '', bottom))
+    const name = make('b')
+    drawName(name, lookOf(talk))
+    lines.append(name, make('small', '', bottom))
     return lines
   }
 
   #avatar(talk, online) {
-    const avatar = make('span', `avatar ${isGroup(talk.key) ? 'crowd' : ''}`)
-    setAvatar(avatar, lookOf(talk))
+    const {key} = talk
+    const avatar = this.#faces.get(key) ?? make('span', `avatar ${isGroup(key) ? 'crowd' : ''}`)
+    this.#faces.set(key, avatar)
+    setAvatar(avatar, lookOf(talk), {moves: Boolean(online), away: this.#people.accepted(key) && !online})
     if (!online) return avatar
     const wrap = make('span', `online ${this.#people.busy(talk.key) ? 'busy' : ''}`)
     wrap.append(avatar)
@@ -247,7 +258,7 @@ export class TalkView {
     if (last) side.append(make('small', '', listTime(last.at)))
     if (unread) side.append(make('span', 'badge', unread > 99 ? '99+' : String(unread)))
     else if (muted) side.insertAdjacentHTML('beforeend', icons.bellOff)
-    row.append(this.#avatar(talk, online), this.#lines(nameOf(talk), preview), side)
+    row.append(this.#avatar(talk, online), this.#lines(talk, preview), side)
     return row
   }
 
@@ -280,14 +291,14 @@ export class TalkView {
     no.onclick = () => this.#people.decline(contact.key)
     const answers = make('span', 'answers')
     answers.append(yes, no)
-    row.append(this.#avatar(contact), this.#lines(contact.name, 'Vil være din kontakt'), answers)
+    row.append(this.#avatar(contact), this.#lines(contact, 'Vil være din kontakt'), answers)
     return row
   }
 
   #waiting(contact) {
     const row = make('div', 'contact pending')
     const undo = Object.assign(make('button', 'link', 'Fortryd'), {type: 'button', onclick: () => this.#people.remove(contact.key)})
-    row.append(this.#avatar(contact), this.#lines(nameOf(contact), 'Afventer svar'), undo)
+    row.append(this.#avatar(contact), this.#lines(contact, 'Afventer svar'), undo)
     return row
   }
 
@@ -311,8 +322,9 @@ export class TalkView {
     const name = nameOf(talk)
     const avatar = $('talk-head').querySelector('.avatar')
     avatar.classList.toggle('crowd', group)
-    setAvatar(avatar, lookOf(talk))
-    $('talk-name').textContent = name
+    const away = !group && !people.online(this.open)
+    setAvatar(avatar, lookOf(talk), {moves: !away, away})
+    drawName($('talk-name'), lookOf(talk))
     const online = group ? people.others(this.open).filter(k => people.online(k)).length : people.online(this.open)
     const member = people.canWrite(this.open)
     const count = group ? people.others(this.open).length + (member ? 1 : 0) : 0
@@ -406,7 +418,9 @@ export class TalkView {
       const person = {...this.#people.person(m.from), key: m.from}
       const face = make('span', 'avatar')
       setAvatar(face, {...person, name: nameOf(person)})
-      bubble.append(face, make('b', 'who-wrote', nameOf(person)))
+      const name = make('b', 'who-wrote')
+      drawName(name, person, nameOf(person))
+      bubble.append(face, name)
     }
     if (m.reply && m.kind !== 'deleted') bubble.append(this.#quote(m.reply))
     if (m.kind === 'picture') bubble.append(this.#photo(m.picture))

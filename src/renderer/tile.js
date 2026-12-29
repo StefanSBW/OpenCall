@@ -1,5 +1,6 @@
 import {icons} from './icons.js'
-import {prefs, savePrefs, setAvatar} from './ui.js'
+import {MotionPlayer} from './motion.js'
+import {drawName, motionOf, prefs, savePrefs, setAvatar} from './ui.js'
 
 const el = (tag, className) => Object.assign(document.createElement(tag), {className})
 const button = (icon, title, act) => {
@@ -73,6 +74,8 @@ class Sound {
   }
 }
 
+const MOTION_REST_MS = 900 // a picture moves on through the short breaks between words
+
 const LEVELS = {fair: 'Lidt ustabil forbindelse', poor: 'Dårlig forbindelse'}
 
 /** One person or one shared screen. onHide(hidden) is called when the user hides a picture or shows it again. */
@@ -83,6 +86,7 @@ export class Tile {
   #volume = null
   #volumeKey = ''
   #lastSound = -1000
+  #player = null
   #tools
 
   constructor({key, self, screen, guest}, {speaker, deaf, onHide}) {
@@ -92,6 +96,9 @@ export class Tile {
     this.avatar = el('div', 'avatar')
     this.label = el('div', 'label')
     this.name = el('span')
+    this.who = el('b', 'whose')
+    this.after = document.createTextNode('')
+    this.name.append(this.who, this.after)
     this.icon = el('i', 'mic-off')
     this.icon.innerHTML = icons.micOff
     this.signal = el('i', 'signal')
@@ -127,9 +134,10 @@ export class Tile {
     this.el.append(this.video, this.avatar, this.label, this.extras)
   }
 
-  update({name, person, muted, deaf, video, audio = null, screen, status}) {
+  update({name, note = '', person, muted, deaf, video, audio = null, screen, guest, status}) {
     const shown = video && !this.hidden ? video : null
-    this.name.textContent = status ? `${name} · ${status}` : video && this.hidden ? `${name} · Skjult` : name
+    drawName(this.who, screen || !person ? {} : person, name)
+    this.after.data = note + (status ? ` · ${status}` : video && this.hidden ? ' · Skjult' : '')
     this.icon.hidden = !muted && !deaf
     const icon = deaf ? 'headphonesOff' : 'micOff'
     if (this.icon.dataset.icon !== icon) {
@@ -137,6 +145,7 @@ export class Tile {
       this.icon.innerHTML = icons[icon]
     }
     if (person) setAvatar(this.avatar, person)
+    this.#setMotion(person && !screen && !guest ? motionOf(person) : null)
     this.avatar.hidden = Boolean(shown) || Boolean(screen)
     this.video.hidden = !shown
     play(this.video, shown)
@@ -159,6 +168,14 @@ export class Tile {
     if (this.#volumeKey === volumeKey) return
     this.#volumeKey = volumeKey
     this.#setVolume(prefs.volumes[volumeKey] ?? 100)
+  }
+
+  #setMotion(url) {
+    if (this.#player?.url !== (url ?? undefined)) {
+      this.#player?.close()
+      this.#player = url ? new MotionPlayer(url) : null
+    }
+    if (this.#player && this.#player.canvas.parentElement !== this.avatar) this.avatar.append(this.#player.canvas)
   }
 
   #setVolume(percent, save) {
@@ -186,7 +203,9 @@ export class Tile {
   /** The ring stays on briefly after the last sound, so it doesn't flicker between words. */
   setSpeaking(on) {
     if (on) this.#lastSound = performance.now()
-    this.el.classList.toggle('speaking', performance.now() - this.#lastSound < 400)
+    const quiet = performance.now() - this.#lastSound
+    this.el.classList.toggle('speaking', quiet < 400)
+    this.#player?.play(quiet < MOTION_REST_MS && !this.avatar.hidden)
   }
 
   setStats(text) {
@@ -201,6 +220,7 @@ export class Tile {
   }
 
   remove() {
+    this.#player?.close()
     this.#sound?.close()
     if (document.pictureInPictureElement === this.video) document.exitPictureInPicture().catch(() => {})
     this.video.srcObject = null

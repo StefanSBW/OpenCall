@@ -151,7 +151,7 @@
 
 <dialog id="incoming" aria-labelledby="incoming-name">
   <span class="avatar"></span>
-  <h2 id="incoming-name"></h2>
+  <h2 id="incoming-name"><span></span> ringer</h2>
   <p id="incoming-text" class="hint"></p>
   <div class="answers">
     <button type="button" id="decline" class="danger">Afvis</button>
@@ -186,6 +186,25 @@
       </div>
     </div>
     <button type="button" id="drop-picture" class="link">Fjern billede</button>
+    <div id="style" class="group">
+      <div id="style-preview" aria-hidden="true">
+        <span class="online"><span class="avatar"></span></span>
+        <span class="lines"><b></b><small>Sådan ser dine kontakter dig</small></span>
+      </div>
+      <fieldset id="style-fonts"><legend>Skrifttype</legend><div></div></fieldset>
+      <div class="split">
+        <div>
+          <label for="style-weight">Tykkelse</label>
+          <input type="range" id="style-weight" step="100">
+        </div>
+        <label class="check"><input type="checkbox" id="style-italic"> <span>Kursiv</span></label>
+      </div>
+      <fieldset id="style-colour"><legend>Farve på navnet</legend><div class="colours"></div></fieldset>
+      <fieldset id="style-colour2"><legend>Glid over i en anden farve</legend><div class="colours"></div></fieldset>
+      <fieldset id="style-frame"><legend>Ramme om billedet</legend><div class="colours"></div></fieldset>
+      <button type="button" id="style-reset" class="link">Nulstil stilen</button>
+    </div>
+    <div class="group">
     <label for="profile-code">Din kontaktkode</label>
     <div class="row">
       <input id="profile-code" class="code" readonly>
@@ -193,6 +212,7 @@
     </div>
     <p class="hint">Alle med koden kan bede om at blive din kontakt, men du skal selv sige ja. Profilen findes kun på denne computer og kan kun hentes tilbage med en sikkerhedskopi.</p>
     <button type="button" id="profile-restore" class="link">Skift til en profil fra en sikkerhedskopi</button>
+    </div>
     <div class="actions">
       <button type="button" class="quiet" data-close>Annuller</button>
       <button type="submit" class="primary">Gem</button>
@@ -373,6 +393,21 @@
   </div>
 </dialog>
 
+<dialog id="cropper" aria-labelledby="crop-title">
+  <h2 id="crop-title">Tilpas billedet</h2>
+  <div id="crop-stage" tabindex="0" role="application" aria-label="Træk i billedet for at flytte det. Du kan også bruge piletasterne og plus og minus."></div>
+  <div class="row">
+    <input type="range" id="crop-zoom" step="0.001" aria-label="Zoom">
+    <button type="button" id="crop-turn" class="icon" title="Drej" aria-label="Drej"></button>
+  </div>
+  <p id="crop-hint" class="hint"></p>
+  <div class="actions">
+    <button type="button" id="crop-reset" class="link">Nulstil</button>
+    <button type="button" data-close>Annuller</button>
+    <button type="button" id="crop-use" class="primary"></button>
+  </div>
+</dialog>
+
 <dialog id="settings" aria-labelledby="settings-title">
   <h2 id="settings-title">Indstillinger</h2>
   <div role="tablist" aria-label="Indstillinger" aria-orientation="vertical">
@@ -386,11 +421,16 @@
   </div>
   <div id="set-general" role="tabpanel" aria-labelledby="tab-general">
     <h3>Profil</h3>
-    <p class="hint">Dit navn, dit billede og din kontaktkode.</p>
+    <p class="hint">Dit navn, dit billede, din stil og din kontaktkode.</p>
     <button type="button" id="edit-profile">Redigér profil…</button>
     <div class="group">
       <label class="check"><input type="checkbox" id="set-busy"> <span>Forstyr ikke</span></label>
       <p class="hint">Ingen ringetone og ingen notifikationer. Dine kontakter kan se, at du ikke vil forstyrres.</p>
+    </div>
+    <div class="group">
+      <h3>Andres profiler</h3>
+      <label class="check"><input type="checkbox" id="set-styles"> <span>Vis navne og billeder i den stil, folk selv har valgt</span></label>
+      <label class="check"><input type="checkbox" id="set-motion"> <span>Lad GIF’er bevæge sig</span></label>
     </div>
     <div class="group">
       <label for="set-zoom">Størrelse på tekst og knapper</label>

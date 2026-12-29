@@ -52,7 +52,24 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); margi
 
 .avatar { flex: none; width: 40px; height: 40px; border-radius: 50%; overflow: hidden; display: grid; place-items: center; background: var(--raised); font-size: 16px; font-weight: 600; }
 .avatar.coloured { background: hsl(var(--hue) 32% 32%); color: hsl(var(--hue) 60% 90%); }
-.avatar img, .picture img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.avatar, .picture { grid-template: 100% / 100%; }
+:is(.avatar, .picture) > * { grid-area: 1 / 1; width: 100%; height: 100%; min-width: 0; object-fit: cover; display: block; }
+.avatar { transition: filter .4s; }
+.avatar.away { filter: grayscale(.75) brightness(.72); }
+.framed { box-shadow: 0 0 0 max(2px, .13em) var(--frame); }
+.shaded { color: transparent; background-clip: text; width: fit-content; max-width: 100%; }
+
+/* Fonts for names, see looks.js. Each is only read when somebody uses it. */
+@font-face { font-family: "Fredoka"; src: url("fonts/fredoka.woff2") format("woff2"); font-weight: 300 700; }
+@font-face { font-family: "Playfair Display"; src: url("fonts/playfair-display.woff2") format("woff2"); font-weight: 400 900; }
+@font-face { font-family: "Cinzel"; src: url("fonts/cinzel.woff2") format("woff2"); font-weight: 400 900; }
+@font-face { font-family: "Caveat"; src: url("fonts/caveat.woff2") format("woff2"); font-weight: 400 700; }
+@font-face { font-family: "Pacifico"; src: url("fonts/pacifico.woff2") format("woff2"); font-weight: 400; }
+@font-face { font-family: "Bebas Neue"; src: url("fonts/bebas-neue.woff2") format("woff2"); font-weight: 400; }
+@font-face { font-family: "Pirata One"; src: url("fonts/pirata-one.woff2") format("woff2"); font-weight: 400; }
+@font-face { font-family: "Orbitron"; src: url("fonts/orbitron.woff2") format("woff2"); font-weight: 400 900; }
+@font-face { font-family: "JetBrains Mono"; src: url("fonts/jetbrains-mono.woff2") format("woff2"); font-weight: 100 800; }
+@font-face { font-family: "Press Start 2P"; src: url("fonts/press-start-2p.woff2") format("woff2"); font-weight: 400; }
 .online { position: relative; flex: none; }
 .online::after { content: ""; position: absolute; right: -1px; bottom: -1px; width: 12px; height: 12px; border-radius: 50%; background: var(--online); border: 2px solid var(--side); }
 .lines { flex: 1; min-width: 0; display: grid; text-align: left; line-height: 1.35; }
@@ -323,6 +340,7 @@ progress::-webkit-progress-value { background: var(--accent); border-radius: 3px
 #call.staged #tiles .avatar { height: 56px; font-size: 21px; }
 .label { position: absolute; left: 8px; bottom: 8px; max-width: calc(100% - 16px); display: flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 6px; background: rgb(12 14 15 / .78); font-size: 13px; }
 .label span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.label .whose { font-weight: 400; }
 .label svg { width: 14px; height: 14px; flex: none; color: var(--alert); display: block; }
 .label .fair svg { color: var(--accent); }
 .extras { position: absolute; right: 8px; top: 8px; left: 8px; display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: 6px; opacity: 0; transition: opacity .12s; }
@@ -400,6 +418,36 @@ input[type="range"] { width: 100%; accent-color: var(--accent); margin: 6px 0; }
   [role="tablist"] { flex-direction: row; flex-wrap: wrap; margin: 0; }
   [role="tab"] { padding: 6px 10px; }
 }
+#profile { width: min(500px, calc(100vw - 32px)); }
+fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+legend { padding: 0 0 6px; }
+#style-preview { display: flex; align-items: center; gap: 14px; padding: 12px 14px; border-radius: 10px; background: var(--side); }
+#style-preview .avatar { width: 48px; height: 48px; font-size: 19px; }
+#style-preview b { font-size: 18px; }
+#style-fonts > div { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 6px; }
+#style-fonts button { justify-self: stretch; display: grid; justify-items: center; min-width: 0; overflow: hidden; gap: 2px; padding: 8px 4px; border: 1px solid transparent; }
+#style-fonts button[aria-pressed="true"] { border-color: var(--accent); }
+#style-fonts span { font-size: 17px; line-height: 1.4; }
+#style-fonts small { font-size: 12px; }
+.split { display: flex; align-items: end; gap: 24px; }
+.split > div { flex: 1; }
+.split .check { padding-bottom: 5px; }
+.colours { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.colours button, .colours label { position: relative; width: 28px; height: 28px; padding: 0; border-radius: 50%; background: var(--swatch, none); cursor: pointer; }
+.colours button:hover:not(:disabled) { background: var(--swatch, none); }
+.colours [aria-pressed="true"] { outline: 2px solid var(--text); outline-offset: 2px; }
+.colours .no { border: 1px solid #5a636a; background: linear-gradient(to top right, transparent 47%, var(--alert) 47% 53%, transparent 53%); }
+.colours label { margin: 0 !important; background: conic-gradient(#f66, #fd5, #6d6, #5cf, #a7f, #f66); overflow: hidden; }
+.colours input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.colours label:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+#profile .actions { position: sticky; bottom: -22px; margin: 0 -22px -22px; padding: 12px 22px; background: var(--surface); border-top: 1px solid var(--line); }
+#style-reset { justify-self: start; padding-left: 0; }
+#cropper { width: min(360px, calc(100vw - 32px)); }
+#crop-stage { position: relative; justify-self: center; width: min(300px, 100%); aspect-ratio: 1; overflow: hidden; border-radius: 12px; background: #fff; cursor: grab; touch-action: none; }
+#crop-stage.held { cursor: grabbing; }
+#crop-stage img { position: absolute; left: 50%; top: 50%; max-width: none; pointer-events: none; }
+#crop-stage::after { content: ""; position: absolute; inset: 0; border-radius: 50%; box-shadow: 0 0 0 200px rgb(12 14 15 / .7); outline: 2px solid rgb(255 255 255 / .7); outline-offset: -2px; pointer-events: none; }
+#crop-reset { margin-right: auto; padding-left: 0; }
 #drop-picture, #profile-restore { justify-self: start; padding-left: 0; }
 #restore-file { width: 100%; }
 #recovery-key, #restore-key { font-size: 13px; }

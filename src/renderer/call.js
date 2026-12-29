@@ -67,7 +67,7 @@ export const enterCall = async ({code, contacts, group = null, title = '', video
   details = {code, contacts, group, title}
   me = profile
   local.deaf = deaf
-  const joining = (session = new CallSession({name: me.name, picture: me.picture, key: me.key}))
+  const joining = (session = new CallSession({name: me.name, picture: me.picture, style: me.style, key: me.key}))
   const here = () => session === joining
   try {
     await startMic({muted: muted || deaf})
@@ -172,6 +172,11 @@ export const setGuest = (contact, status) => {
   render()
 }
 export const hasGuest = key => guests.has(key)
+/** After a change to how people are shown. `tell` when it is our own profile, so the others see it too. */
+export const looksChanged = ({tell = false} = {}) => {
+  if (tell) session?.setState({name: me.name, picture: me.picture, style: me.style})
+  render()
+}
 export const inThisCall = key => [...(session?.peers.values() ?? [])].some(p => p.state?.key === key)
 
 const checkAlone = () => {
@@ -439,7 +444,7 @@ const wantedTiles = () => {
     })
   }
   for (const guest of guests.values()) wanted.push({key: `guest/${guest.key}`, guest: true, name: guest.name, person: guest, status: guest.status})
-  wanted.push({key: 'self/person', self: true, name: `${me.name} (dig)`, person: me, muted: !local.micOn, deaf: local.deaf, video: local.cam})
+  wanted.push({key: 'self/person', self: true, name: me.name, note: ' (dig)', person: me, muted: !local.micOn, deaf: local.deaf, video: local.cam})
   if (local.screen) {
     const watching = [...session.peers.values()].filter(p => p.state && p.demand.screen).length
     wanted.push({key: 'self/screen', self: true, screen: true, name: `Du deler skærm · ${watching} ser med`, video: local.screen})

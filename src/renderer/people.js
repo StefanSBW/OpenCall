@@ -1,6 +1,7 @@
 import {applyChange, cleanChange} from './changes.js'
 import {KEEP_DAYS} from './config.js'
 import {cleanGroup, isGroup, membersOf, mergeGroups, newGroup, setGroupName, setMember, shareable} from './groups.js'
+import {cleanMotion, cleanStyle} from './looks.js'
 
 const DAY = 86_400_000
 const HERE_MS = 60_000 // how often we tell contacts that we are online
@@ -10,8 +11,14 @@ export const MAX_TEXT = 4000
 export const PROTOCOL = 2 // 2 (OpenCall 0.6.0): groups, replies, reactions, editing and deleting
 
 export const cleanName = raw => String(raw ?? '').replace(/\s+/g, ' ').trim().slice(0, 40)
+export const PICTURE_LENGTH = 24_000
 export const cleanPicture = raw =>
-  typeof raw === 'string' && raw.length < 24_000 && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(raw) ? raw : ''
+  typeof raw === 'string' && raw.length < PICTURE_LENGTH && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(raw) ? raw : ''
+/** How someone looks. Only a person with a picture can have it in motion. */
+export const cleanLook = raw => {
+  const picture = cleanPicture(raw?.picture)
+  return {picture, style: cleanStyle(raw?.style), motion: picture ? cleanMotion(raw?.motion) : null}
+}
 
 const cleanId = raw => (typeof raw === 'string' && /^[0-9a-f-]{36}$/.test(raw) ? raw : null)
 const cleanRef = raw => (cleanId(raw?.id) && /^[0-9a-f]{64}$/.test(raw.by) ? {by: raw.by, id: raw.id} : null)
@@ -113,7 +120,7 @@ export class People extends EventTarget {
     return this.contacts.get(key) ?? this.groups.get(key)
   }
 
-  /** {key, name, picture} for a contact, a member of a group or ourselves. */
+  /** {key, name, picture, style, motion} for a contact, a member of a group or ourselves. */
   person(key) {
     if (key === this.me) return this.#profile
     const contact = this.contacts.get(key)
@@ -530,7 +537,7 @@ export class People extends EventTarget {
     }
     const waiting = [...this.contacts.values()].filter(c => c.state === 'incoming').length
     if (!contact && waiting >= 50) return
-    await this.#save({key: from, unread: 0, at: this.#now(), ...contact, state: 'incoming', name: cleanName(card?.name) || 'Ukendt', picture: cleanPicture(card?.picture)})
+    await this.#save({key: from, unread: 0, at: this.#now(), ...contact, state: 'incoming', name: cleanName(card?.name) || 'Ukendt', ...cleanLook(card)})
     this.#emit('request', {contact: this.contacts.get(from)})
   }
 
@@ -544,7 +551,7 @@ export class People extends EventTarget {
     this.#knowVersion(key, card?.v)
     const contact = this.contacts.get(key)
     if (at < (contact.cardAt ?? 0)) return
-    await this.#save({...contact, name: cleanName(card?.name) || contact.name || 'Ukendt', picture: cleanPicture(card?.picture), cardAt: at})
+    await this.#save({...contact, name: cleanName(card?.name) || contact.name || 'Ukendt', ...cleanLook(card), cardAt: at})
   }
 
   #knowVersion(key, v) {
@@ -592,7 +599,8 @@ export class People extends EventTarget {
   // ---------- Sending ----------
 
   #card() {
-    return {name: this.#profile.name, picture: this.#profile.picture, v: PROTOCOL}
+    const {name, picture, style, motion} = this.#profile
+    return {name, picture, ...(style && {style}), ...(motion && {motion}), v: PROTOCOL}
   }
 
   #presence() {

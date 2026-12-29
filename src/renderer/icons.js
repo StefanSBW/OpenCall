@@ -43,6 +43,7 @@ export const icons = {
   eye: svg(eye),
   eyeOff: svg(eye + slash),
   copy: svg('<rect x="8.500" y="8.500" width="11" height="11" rx="2"/><path d="M15.500 8.500v-2a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2"/>'),
+  turn: svg('<path d="M19.500 12a7.500 7.500 0 1 1-2.300-5.400M19.500 3.500v4.500H15"/>'),
   down: svg('<path d="M5.500 9.500L12 16l6.500-6.500"/>'),
   plus: svg('<path d="M12 5v14M5 12h14"/>'),
   play: svg('<path d="M8 5.500l10.500 6.500L8 18.500z"/>'),

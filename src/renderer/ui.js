@@ -1,3 +1,5 @@
+import {FONTS, legible, NORMAL_WEIGHT, weightIn} from './looks.js'
+
 export const $ = id => document.getElementById(id)
 
 export const make = (tag, className = '', text = '') => Object.assign(document.createElement(tag), {className, textContent: text})
@@ -12,7 +14,8 @@ export const prefs = {
   keys: {talk: null, mute: null, deafen: null},
   volumes: {}, // how loud others are, in percent, by contact key
   mode: 'smooth', height: 0, upload: 0, // for shared screens, and for everything we send in Mbit/s
-  notices: true, preview: true, ring: 100, sounds: true, busy: false, zoom: 100
+  notices: true, preview: true, ring: 100, sounds: true, busy: false, zoom: 100,
+  styles: true, motion: true // other people's names in their own style, and pictures that move
 }
 try {
   Object.assign(prefs, JSON.parse(localStorage.getItem('prefs') ?? '{}'))
@@ -42,43 +45,51 @@ export const copyFrom = async (button, text) => {
   }, 1400)
 }
 
-/** Shows a person's picture, or their first letter on a colour of their own. */
-export const setAvatar = (el, {name, picture, key = ''}) => {
-  const look = `${picture || name}|${key}`
+/** Set by app.js: which key is ours, and where to find someone's picture in motion. */
+export const looks = {me: '', motion: () => null}
+
+const calm = matchMedia('(prefers-reduced-motion: reduce)')
+/** The address of someone's picture in motion, if there is one and the user wants to see it. */
+export const motionOf = person => (prefs.motion && !calm.matches ? looks.motion(person) : null)
+export const styleOf = ({key, style}) => (style && (prefs.styles || key === looks.me) ? style : null)
+
+/**
+ * Shows a person's picture, or their first letter on a colour of their own. `moves` lets a picture that can move do so,
+ * `film` is where to find it if it isn't theirs yet, and `away` tones it down.
+ */
+export const setAvatar = (el, person, {moves = false, away = false, film = moves ? motionOf(person) : null} = {}) => {
+  const {name, picture, key = ''} = person
+  const frame = styleOf(person)?.frame ?? ''
+  el.classList.toggle('away', away)
+  const look = `${picture || name}|${key}|${frame}|${film ?? ''}`
   if (el.dataset.look === look) return
   el.dataset.look = look
   el.replaceChildren()
   el.style.setProperty('--hue', String(key ? (parseInt(key.slice(0, 4), 16) % 12) * 30 : 210))
   el.classList.toggle('coloured', Boolean(key) && !picture)
+  el.classList.toggle('framed', Boolean(frame))
+  if (frame) el.style.setProperty('--frame', frame)
   if (picture) el.append(Object.assign(new Image(), {src: picture, alt: ''}))
   else el.textContent = [...(name || '?')][0].toUpperCase()
+  // On top of the picture, which is there until this has been read.
+  if (picture && film) el.append(Object.assign(new Image(), {src: film, alt: '', className: 'moving'}))
 }
 
-/** Lets the user pick an image, and returns it as a small square JPEG, or null. */
-export const choosePicture = () =>
-  new Promise(resolve => {
-    const input = $('picture-file')
-    input.value = ''
-    input.oncancel = () => resolve(null)
-    input.onchange = async () => {
-      try {
-        const image = await createImageBitmap(input.files[0])
-        const side = Math.min(image.width, image.height)
-        const canvas = Object.assign(document.createElement('canvas'), {width: 128, height: 128})
-        const g = canvas.getContext('2d')
-        g.imageSmoothingQuality = 'high'
-        g.fillStyle = '#fff'
-        g.fillRect(0, 0, 128, 128)
-        g.drawImage(image, (image.width - side) / 2, (image.height - side) / 2, side, side, 0, 0, 128, 128)
-        resolve(canvas.toDataURL('image/jpeg', 0.85))
-      } catch (err) {
-        console.warn('picture', err)
-        notify('Billedet kunne ikke åbnes. Prøv en anden fil.')
-        resolve(null)
-      }
-    }
-    input.click()
+/** Writes a name the way its owner wants it. */
+export const drawName = (el, person, text = person.name) => {
+  const {font = 'standard', weight, italic, colour, colour2} = styleOf(person) ?? {}
+  const {family, size} = FONTS[font]
+  el.textContent = text
+  el.classList.toggle('shaded', Boolean(colour2))
+  Object.assign(el.style, {
+    fontFamily: family && `"${family}"`,
+    fontSizeAdjust: size ? String(size) : '',
+    fontWeight: weight || font !== 'standard' ? String(weight ?? weightIn(font, NORMAL_WEIGHT)) : '',
+    fontStyle: italic ? 'italic' : '',
+    color: colour && !colour2 ? legible(colour) : '',
+    backgroundImage: colour2 ? `linear-gradient(90deg, ${legible(colour)}, ${legible(colour2)})` : ''
   })
+}
 
 for (const dialog of document.querySelectorAll('dialog')) {
   dialog.querySelector('[data-close]')?.addEventListener('click', () => dialog.close())
