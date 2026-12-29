@@ -1,7 +1,7 @@
 {
   "name": "opencall",
   "productName": "OpenCall",
-  "version": "0.10.0",
+  "version": "0.10.1",
   "description": "Minimalistisk P2P-program til video, lyd og skærmdeling",
   "author": "OpenCall",
   "private": true,
@@ -10,7 +10,7 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "start": "npm run build && electron .",
-    "test": "node --test test/unit.test.mjs test/people.test.mjs test/vault.test.mjs test/news.test.mjs test/files.test.mjs test/groups.test.mjs test/logic.test.mjs test/watch.test.mjs test/mailbox.test.mjs test/looks.test.mjs",
+    "test": "node --test test/unit.test.mjs test/people.test.mjs test/vault.test.mjs test/news.test.mjs test/files.test.mjs test/groups.test.mjs test/logic.test.mjs test/watch.test.mjs test/mailbox.test.mjs test/looks.test.mjs test/pace.test.mjs",
     "test:e2e": "npm run build && node test/e2e.mjs",
     "test:files": "npm run build && node test/files.mjs",
     "test:settings": "npm run build && node test/settings.mjs",
@@ -22,6 +22,7 @@
     "test:voice": "npm run build && node test/voice.mjs",
     "test:watch": "npm run build && node test/watch.mjs",
     "test:quality": "node test/quality.mjs",
+    "test:steady": "node test/steady.mjs",
     "test:tor": "npm run build && node test/tor.mjs",
     "dist": "npm run build && node scripts/tor.mjs && node scripts/dist.cjs"
   },

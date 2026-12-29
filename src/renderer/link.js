@@ -1,7 +1,9 @@
 import {ICE_SERVERS, SCREEN_AUDIO_BITRATE, SCREEN_BUFFER_MS, START_BITRATE_KBPS} from './config.js'
+import {RateKeeper, StepKeeper} from './pace.js'
 import {fastVideoStart, highQualityAudio, preferH264, preferRed} from './sdp.js'
 
 export const SLOTS = ['mic', 'cam', 'screen', 'screenAudio']
+const LEAST_BITRATE = 150_000
 const KIND = {mic: 'audio', cam: 'video', screen: 'video', screenAudio: 'audio'}
 
 /**
@@ -20,6 +22,10 @@ export class MediaLink {
   #slots = {}
   #wanted = {}
   #shape = {} // slot → what this person needs of it, see upload.js
+  #rate = new RateKeeper()
+  #steps = {} // slot → {keeper, frames}, for the pictures we send
+  #pacing = 0
+  #line = null // how much had been sent the last time we looked
   #candidates = []
   #work = Promise.resolve()
   #recovery = null
@@ -44,6 +50,8 @@ export class MediaLink {
         console.warn('Ignored a bad message', err)
       }
     }
+
+    this.#pacing = setInterval(() => this.#run(() => this.#pace()), 1000)
 
     if (initiator) {
       const streams = this.#outgoingStreams()
@@ -77,6 +85,7 @@ export class MediaLink {
 
   setTrack(slot, track, limits = {}) {
     this.#wanted[slot] = {track, limits}
+    delete this.#steps[slot]
     return this.#run(() => this.#apply(slot))
   }
 
@@ -102,6 +111,7 @@ export class MediaLink {
   close() {
     this.#closed = true
     clearTimeout(this.#recovery)
+    clearInterval(this.#pacing)
     this.#pc.close()
   }
 
@@ -165,6 +175,51 @@ export class MediaLink {
     for (const candidate of this.#candidates.splice(0)) await this.#pc.addIceCandidate(candidate)
   }
 
+  /** Looks at how it went for the last second, and settles on what to send from here on. */
+  async #pace() {
+    if (this.state !== 'connected') return
+    const sending = ['cam', 'screen'].filter(slot => this.#wanted[slot]?.track && this.#shape[slot]?.active !== false)
+    if (!sending.length) return
+    const report = [...(await this.#pc.getStats()).values()]
+    const now = performance.now() / 1000
+    const before = this.#rate.rate
+    const line = report.find(s => s.type === 'candidate-pair' && s.nominated)
+    const old = this.#line
+    this.#line = line && {id: line.id, at: line.timestamp, bytes: line.bytesSent}
+    if (!line || line.id !== old?.id || line.timestamp <= old.at) return
+    const estimate = line.availableOutgoingBitrate
+    this.#rate.next({estimate, sent: ((line.bytesSent - old.bytes) * 8000) / (line.timestamp - old.at)}, now)
+    const room = Math.min(estimate || Infinity, this.#rate.rate)
+    const changed = new Set(this.#rate.rate === before ? [] : sending)
+    for (const slot of sending) {
+      const {steps} = this.#wanted[slot].limits
+      const out = report.find(s => s.type === 'outbound-rtp' && s.mid === this.#slots[slot].mid)
+      const source = report.find(s => s.id === out?.mediaSourceId)
+      if (!steps || !source) continue
+      const state = (this.#steps[slot] ??= {keeper: new StepKeeper(steps.length)})
+      const {keeper, last} = state
+      state.last = {at: out.timestamp, sent: out.framesEncoded, made: source.frames}
+      if (!last || out.timestamp <= last.at) continue
+      const perSecond = n => (n * 1000) / (out.timestamp - last.at)
+      const wanted = Math.min(perSecond(source.frames - last.made), this.#limits(slot).fps)
+      const step = keeper.step
+      if (keeper.next({wanted, sent: perSecond(out.framesEncoded - last.sent), room}, now) !== step) changed.add(slot)
+    }
+    for (const slot of changed) await this.#apply(slot)
+  }
+
+  /** What to send in a slot: what the user has chosen, what this person needs of it, and what there is room for. */
+  #limits(slot) {
+    const of = s => ({scale: 1, active: true, ...this.#wanted[s]?.limits, ...this.#shape[s]})
+    const limits = of(slot)
+    if (KIND[slot] === 'audio') return limits
+    const step = limits.steps?.[this.#steps[slot]?.keeper.step ?? 0] ?? {}
+    // The camera and the screen share the line in the same proportion as their best bitrates.
+    const total = ['cam', 'screen'].filter(s => this.#wanted[s]?.track && of(s).active).reduce((sum, s) => sum + of(s).bitrate, 0)
+    const bitrate = total > this.#rate.rate ? Math.max(LEAST_BITRATE, Math.round((this.#rate.rate * limits.bitrate) / total)) : limits.bitrate
+    return {...limits, bitrate, scale: limits.scale * (step.scale ?? 1), fps: Math.min(limits.fps, step.fps ?? Infinity)}
+  }
+
   async #apply(slot) {
     const sender = this.#slots[slot]?.sender
     const wanted = this.#wanted[slot]
@@ -172,7 +227,7 @@ export class MediaLink {
     if (sender.track !== wanted.track) await sender.replaceTrack(wanted.track)
     const params = sender.getParameters()
     if (!wanted.track || !params.encodings?.length) return
-    const {bitrate, fps, scale = 1, active = true} = {...wanted.limits, ...this.#shape[slot]}
+    const {bitrate, fps, scale, active} = this.#limits(slot)
     const encoding = params.encodings[0]
     if (bitrate) encoding.maxBitrate = bitrate
     if (KIND[slot] === 'audio') {
@@ -182,8 +237,8 @@ export class MediaLink {
       encoding.active = active
       encoding.scaleResolutionDownBy = scale
       if (fps) encoding.maxFramerate = fps
-      // When the line or the PC can't keep up, drop frames rather than resolution.
-      params.degradationPreference = 'maintain-resolution'
+      // Left alone, WebRTC changes the frame rate or the size all the time. #pace() does it in a few fixed steps instead.
+      params.degradationPreference = 'maintain-framerate-and-resolution'
     }
     await sender.setParameters(params)
   }

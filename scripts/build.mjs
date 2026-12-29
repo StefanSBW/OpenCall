@@ -7,7 +7,7 @@ const path = p => new URL(p, root).pathname.replace(/^\/([A-Za-z]:)/, '$1')
 await rm(path('dist'), {recursive: true, force: true})
 await mkdir(path('dist'), {recursive: true})
 await build({
-  entryPoints: [path('src/renderer/app.js'), path('src/renderer/voice-worklet.js')],
+  entryPoints: [path('src/renderer/app.js'), path('src/renderer/voice-worklet.js'), path('src/renderer/refill-worker.js')],
   bundle: true,
   format: 'esm',
   target: 'chrome140',

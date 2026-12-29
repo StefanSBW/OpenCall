@@ -64,7 +64,7 @@ Udvidelsen læser kun, hvilken film der er åben, og hvor langt den er, og kan k
 | Stemme | Opus 48 kHz | | 128 kbit/s |
 | Computerens lyd | Opus 48 kHz stereo | | 256 kbit/s |
 
-Når forbindelsen ikke kan følge med, falder antallet af billeder i sekundet før opløsningen. Tallene ændres i `src/renderer/config.js`.
+Når forbindelsen eller computeren ikke kan følge med, går OpenCall ned til et af få faste trin og bliver der. Kamera og flydende skærmdeling beholder antallet af billeder og bliver mindre, og skarp skærmdeling beholder størrelsen og sender færre billeder. Bitraten holdes lidt under det, forbindelsen kan bære (`src/renderer/pace.js`). Står skærmen stille, gentages det sidste billede, og det fylder næsten ingenting. Tallene ændres i `src/renderer/config.js`.
 
 Skærmdeling afspilles med 0,4 sekunders buffer, så små udfald bliver jævnet ud. Samtalen er ikke forsinket.
 
