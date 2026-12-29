@@ -2,6 +2,7 @@ import {reactionsOf} from './changes.js'
 import {openEmojis, openMenu, placeBeside, quickEmojis, usedEmoji} from './emoji.js'
 import {contactCode} from './envelope.js'
 import {isOnlyEmoji, parseText, plainText} from './format.js'
+import {GifPanel} from './gifs.js'
 import {isGroup} from './groups.js'
 import {icons} from './icons.js'
 import {youtubeId} from './sites.js'
@@ -85,7 +86,7 @@ export class TalkView {
     this.#files = files
     this.#calls = calls
     this.#actions = actions
-    for (const [id, icon] of [['attach', 'attach'], ['emoji', 'smile'], ['back', 'back'], ['ring', 'phone'], ['ring-video', 'cam'], ['talk-more', 'more'], ['send', 'send'], ['about-close', 'close'], ['to-end', 'down']]) $(id).innerHTML = icons[icon]
+    for (const [id, icon] of [['attach', 'attach'], ['open-gifs', 'gif'], ['emoji', 'smile'], ['back', 'back'], ['ring', 'phone'], ['ring-video', 'cam'], ['talk-more', 'more'], ['send', 'send'], ['about-close', 'close'], ['to-end', 'down']]) $(id).innerHTML = icons[icon]
     $('attach').onclick = () => $('chat-file').click()
     $('chat-file').onchange = () => {
       this.attach([...$('chat-file').files])
@@ -100,6 +101,8 @@ export class TalkView {
     $('back').onclick = () => this.show(null)
     $('talk-more').onclick = e => openMenu(e.currentTarget, actions.menu(this.open))
     $('emoji').onclick = e => openEmojis(e.currentTarget, emoji => this.#insert(emoji))
+    const gifs = new GifPanel({files, send: gif => this.#sendGif(gif)})
+    $('open-gifs').onclick = e => gifs.open(e.currentTarget)
     $('about-close').onclick = () => this.#setAbout(null)
     $('to-end').onclick = () => this.#toEnd()
     $('messages').onscroll = () => ($('to-end').hidden = this.#fromEnd() < 400)
@@ -522,10 +525,13 @@ export class TalkView {
 
   #menu(m) {
     const writable = this.#people.canWrite(this.open)
+    const picture = m.kind === 'picture' && this.#files.all.get(m.picture.id)
+    const gif = picture?.state === 'have' && this.#files.constructor.isGif(picture.mime) ? picture : null
     const video = m.kind === 'text' && this.#actions.watch() ? (m.text.match(/https?:\/\/\S+/g) ?? []).find(youtubeId) : null
     return [
       video && [icons.watch, 'Se sammen i opkaldet', () => this.#actions.watch()(video)],
       m.kind === 'text' && [icons.copy, 'Kopiér tekst', () => navigator.clipboard.writeText(m.text)],
+      gif && [icons.gif, 'Gem i mine GIF’er', () => this.#keepGif(gif.id)],
       m.mine && writable && m.kind === 'text' && [icons.edit, 'Redigér', () => this.#modern() && this.#setAbout({what: 'edit', message: m})],
       m.mine && writable && m.kind !== 'deleted' && [icons.remove, 'Slet for alle', () => this.#modern() && this.#people.retract(m), true],
       [icons.close, 'Fjern kun hos mig', () => this.#people.forget(m), true]
@@ -664,17 +670,13 @@ export class TalkView {
     return button
   }
 
-  #source(file) {
-    return `/chat-file/${file.id}?type=${encodeURIComponent(file.mime)}`
-  }
-
   #drawPhoto(id) {
     const button = this.#photos.get(id)
     const file = this.#files.all.get(id)
     const have = file?.state === 'have'
     button.disabled = !have
     if (have) {
-      if (!button.querySelector('img')) button.replaceChildren(Object.assign(new Image(), {src: this.#source(file), alt: file.name}))
+      if (!button.querySelector('img')) button.replaceChildren(Object.assign(new Image(), {src: this.#files.address(file), alt: file.name}))
       return
     }
     const gone = !file || file.state === 'gone'
@@ -686,13 +688,31 @@ export class TalkView {
 
   #view(id) {
     const file = this.#files.all.get(id)
-    Object.assign($('viewer').querySelector('img'), {src: this.#source(file), alt: file.name})
+    Object.assign($('viewer').querySelector('img'), {src: this.#files.address(file), alt: file.name})
     $('save-picture').onclick = () =>
       this.#files.savePicture(id).catch(err => {
         console.warn('save', err)
         notify('Billedet kunne ikke gemmes. Prøv en anden mappe.')
       })
     $('viewer').showModal()
+  }
+
+  async #sendGif(gif) {
+    if (!this.open || !this.#people.canWrite(this.open)) return
+    $('text').focus()
+    await this.#files.sendGif(this.open, gif.id).catch(err => {
+      console.warn('gif', err)
+      notify('GIF’en kunne ikke sendes.')
+    })
+  }
+
+  async #keepGif(id) {
+    try {
+      notify((await this.#files.keepGif(id)) ? 'Gemt i din GIF-samling.' : 'Den er allerede i din samling.', 3000)
+    } catch (err) {
+      console.warn('gif', err)
+      notify('GIF’en kunne ikke gemmes.')
+    }
   }
 
   async #sendAttached(key) {

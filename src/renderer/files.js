@@ -1,4 +1,4 @@
-import {FILE_RATE_IN_CALL, KEEP_DAYS, PICTURE_MAX, PICTURE_TYPES} from './config.js'
+import {FILE_RATE_IN_CALL, GIF_TYPES, KEEP_DAYS, PICTURE_MAX, PICTURE_TYPES} from './config.js'
 import {isGroup, MAX_MEMBERS} from './groups.js'
 import {CHUNK, Receiving, Sending} from './transfer.js'
 
@@ -14,12 +14,16 @@ const cleanFileName = raw => String(raw ?? '').replace(/[\u0000-\u001f\u200e\u20
 const cleanSize = (raw, max) => (Number.isSafeInteger(raw) && raw > 0 && raw <= max ? raw : null)
 const cleanSide = raw => (Number.isInteger(raw) && raw > 0 && raw < 30_000 ? raw : 0)
 
-/** Keeps our own moving picture where contacts can fetch it. Returns what it is called. */
-export const storeMotion = async blob => {
-  const id = crypto.randomUUID()
+/** Puts a picture in our own encrypted folder. */
+const store = async (id, blob) => {
   for (let i = 0; i * CHUNK < blob.size; i++) {
     await window.desktop.files.append(id, i, new Uint8Array(await blob.slice(i * CHUNK, (i + 1) * CHUNK).arrayBuffer()))
   }
+}
+/** Keeps our own moving picture where contacts can fetch it. Returns what it is called. */
+export const storeMotion = async blob => {
+  const id = crypto.randomUUID()
+  await store(id, blob)
   return {id, size: blob.size}
 }
 export const readMotion = async ({id, size}) => {
@@ -39,9 +43,13 @@ export const motionAddress = id => `/chat-file/${id}?type=${encodeURIComponent(M
  * The moving profile pictures of contacts are fetched the same way as pictures, and kept for as long as they are used.
  * That of a group is fetched from any member who has it.
  *
- * Records: {id, type: 'picture' | 'motion' | 'share', mine, name, size, at, …}. Ours have `to` (who may fetch it) and `got` (who has),
+ * The user's own collection of GIFs is kept in the same folder until the user deletes them. Sending one makes a copy that is
+ * a picture like any other.
+ *
+ * Records: {id, type: 'picture' | 'motion' | 'share' | 'gif', mine, name, size, at, …}. Ours have `to` (who may fetch it) and `got` (who has),
  * a picture has `talk` (the chat it is in),
  * and a share gets the state 'done' when everyone has it and it is no longer offered.
+ * A 'gif' has `label` (the user's own name for it, never sent), `hash` and `used`, and `to` is empty as nobody may fetch it.
  * A 'motion' that belongs to a group has `group` instead of `contact`.
  * Theirs have `contact`, `remote` (its id on their side) and `state`: 'offered', 'wanted', 'have' or 'gone'.
  *
@@ -105,9 +113,7 @@ export class Files extends EventTarget {
     const bitmap = await createImageBitmap(blob)
     const picture = {id: crypto.randomUUID(), name: cleanFileName(name), size: blob.size, mime: blob.type, w: bitmap.width, h: bitmap.height}
     bitmap.close()
-    for (let i = 0; i * CHUNK < blob.size; i++) {
-      await this.#store.append(picture.id, i, new Uint8Array(await blob.slice(i * CHUNK, (i + 1) * CHUNK).arrayBuffer()))
-    }
+    await store(picture.id, blob)
     await this.#save({...picture, type: 'picture', mine: true, talk: key, to: this.#people.others(key), got: [], state: 'have', at: Date.now()})
     await this.#people.sayPicture(key, picture)
   }
@@ -125,6 +131,62 @@ export class Files extends EventTarget {
 
   savePicture(id) {
     return this.#store.save(id, this.all.get(id).name)
+  }
+
+  address({id, mime}) {
+    return `/chat-file/${id}?type=${encodeURIComponent(mime)}`
+  }
+  async #blob(id) {
+    const file = this.all.get(id)
+    const parts = []
+    for (let i = 0; i * CHUNK < file.size; i++) parts.push(await this.#store.read(id, i))
+    return new Blob(parts, {type: file.mime})
+  }
+
+  // ---------- The user's own GIFs ----------
+
+  /** Those used last come first. */
+  gifs() {
+    return this.list('gif', true).sort((a, b) => b.used - a.used)
+  }
+
+  static isGif(mime) {
+    return GIF_TYPES.includes(mime)
+  }
+
+  /** Adds one to the collection. Returns false if it is there already, and throws if it can't be used. */
+  async addGif(blob, name) {
+    if (!Files.isGif(blob.type) || !blob.size || blob.size > PICTURE_MAX) throw new Error('not a usable GIF')
+    const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', await blob.arrayBuffer())).toHex()
+    if (this.gifs().some(g => g.hash === hash)) return false
+    const bitmap = await createImageBitmap(blob)
+    const {width: w, height: h} = bitmap
+    bitmap.close()
+    const id = crypto.randomUUID()
+    try {
+      await store(id, blob)
+      const at = Date.now()
+      await this.#save({id, type: 'gif', mine: true, to: [], got: [], state: 'have', name: cleanFileName(name), label: '', hash, size: blob.size, mime: blob.type, w, h, at, used: at})
+    } catch (err) {
+      this.all.delete(id)
+      await this.#store.remove(id)
+      throw err
+    }
+    return true
+  }
+
+  /** Adds a picture from the chat. */
+  async keepGif(id) {
+    return this.addGif(await this.#blob(id), this.all.get(id).name)
+  }
+
+  async nameGif(id, label) {
+    await this.#save({...this.all.get(id), label: label.trim().slice(0, 60)})
+  }
+
+  async sendGif(key, id) {
+    await this.sendPicture(key, await this.#blob(id), this.all.get(id).name)
+    if (this.all.has(id)) await this.#save({...this.all.get(id), used: Date.now()})
   }
 
   // ---------- Moving profile pictures ----------
@@ -269,8 +331,11 @@ export class Files extends EventTarget {
     }
   }
 
+  /** How many bytes the pictures and the user's own GIFs take up. */
   async used() {
-    return (await this.#store.list()).reduce((sum, f) => sum + f.bytes, 0)
+    const used = {pictures: 0, gifs: 0}
+    for (const {id, bytes} of await this.#store.list()) used[this.all.get(id)?.type === 'gif' ? 'gifs' : 'pictures'] += bytes
+    return used
   }
 
   async dropPicture(id) {

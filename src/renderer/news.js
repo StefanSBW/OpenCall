@@ -4,6 +4,13 @@
  */
 export const NEWS = [
   {
+    version: '0.11.0',
+    items: [
+      ['Din egen GIF-samling', 'Tryk på GIF ved siden af tekstfeltet, og tilføj dine egne fra computeren. Ét tryk sender dem, og du kan give dem navne og søge i dem.'],
+      ['Gem andres GIF’er', 'Tryk på de tre prikker ved en GIF i chatten, og vælg Gem i mine GIF’er.']
+    ]
+  },
+  {
     version: '0.10.1',
     items: [
       ['Mere rolig skærmdeling og video', 'Billeder i sekundet og Mbit/s hopper ikke længere op og ned. OpenCall finder en kvalitet, som forbindelsen kan holde, og bliver på den. Det er den, der sender, som skal have den nye version.']
