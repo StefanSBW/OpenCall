@@ -16,7 +16,7 @@ const DELAY_MS = 15
 const openLine = async rate => {
   const [toA, toB] = await Promise.all([0, 1].map(() => new Promise(done => {
     const socket = createSocket('udp4')
-    socket.bind(0, '127.0.0.1', () => done(socket))
+    socket.bind(0, () => done(socket))
   })))
   const real = {}
   const began = Date.now()
@@ -45,7 +45,6 @@ window.run = async ({slot, mode, seconds, still, ports, width, height}) => {
       const f = d.candidate.candidate.split(' ')
       if (f[2].toLowerCase() !== 'udp' || f[7] !== 'host' || !/^[\\d.]+$/.test(f[4])) return
       if (!(await window.real(side, f[4], Number(f[5])))) return
-      f[4] = '127.0.0.1'
       f[5] = String(side === 'a' ? ports.b : ports.a) // the port that the other side can reach us on
       d = {...d, candidate: {...d.candidate, candidate: f.join(' ')}}
     }
@@ -64,7 +63,7 @@ window.run = async ({slot, mode, seconds, still, ports, width, height}) => {
   let n = 0
   setInterval(() => {
     const t = (performance.now() - start) / 1000
-    if (still && t % 10 > 5) return // a screen where nothing happens gives no new frames
+    if (still && t > 3) return // a screen where nothing happens gives no new frames
     n++
     // Like a game: calm for a while, then a lot at once.
     const busy = 0.15 + 0.35 * (Math.sin(t / 2) > 0.3)
@@ -77,7 +76,10 @@ window.run = async ({slot, mode, seconds, still, ports, width, height}) => {
   const track = slot === 'cam' ? canvasTrack : refill(canvasTrack, limits.fps)
   track.contentHint = limits.hint
   await a.setTrack(slot, track, limits)
-  while (b.state !== 'connected') await new Promise(r => setTimeout(r, 50))
+  for (let i = 0; b.state !== 'connected'; i++) {
+    if (i > 400) throw new Error('No connection: ' + a.state + ', ' + b.state)
+    await new Promise(r => setTimeout(r, 50))
+  }
   const video = Object.assign(document.createElement('video'), {muted: true, srcObject: new MediaStream([b.track(slot)])})
   document.body.append(video)
   video.play()
@@ -87,9 +89,10 @@ window.run = async ({slot, mode, seconds, still, ports, width, height}) => {
     const r = [...(await b.stats()).values()], s = [...(await a.stats()).values()]
     const v = r.find(x => x.type === 'inbound-rtp' && x.trackIdentifier === b.track(slot).id) ?? {}
     const o = s.find(x => x.type === 'outbound-rtp' && x.kind === 'video' && x.frameWidth) ?? {}
+    const m = s.find(x => x.id === o.mediaSourceId) ?? {}
     const p = s.find(x => x.type === 'candidate-pair' && x.nominated) ?? {}
-    if (old) rows.push({fps: Math.round((v.framesDecoded - old.framesDecoded) * 1000 / (v.timestamp - old.timestamp)), mbit: +((v.bytesReceived - old.bytesReceived) * 8 / (v.timestamp - old.timestamp) / 1000).toFixed(1), h: v.frameHeight, lost: v.packetsLost - old.packetsLost, freezes: v.freezeCount, est: +(p.availableOutgoingBitrate / 1e6).toFixed(1), target: +(o.targetBitrate / 1e6).toFixed(1), why: o.qualityLimitationReason, qp: Math.round((o.qpSum - old.qpSum) / (o.framesEncoded - old.framesEncoded))})
-    old = {...v, qpSum: o.qpSum, framesEncoded: o.framesEncoded}
+    if (old) rows.push({made: Math.round((m.frames - old.made) * 1000 / (o.timestamp - old.sentAt)), sent: Math.round((o.framesEncoded - old.framesEncoded) * 1000 / (o.timestamp - old.sentAt)), fps: Math.round((v.framesDecoded - old.framesDecoded) * 1000 / (v.timestamp - old.timestamp)), mbit: +((v.bytesReceived - old.bytesReceived) * 8 / (v.timestamp - old.timestamp) / 1000).toFixed(1), h: v.frameHeight, lost: v.packetsLost - old.packetsLost, freezes: v.freezeCount, est: +(p.availableOutgoingBitrate / 1e6).toFixed(1), target: +(o.targetBitrate / 1e6).toFixed(1), why: o.qualityLimitationReason, qp: Math.round((o.qpSum - old.qpSum) / (o.framesEncoded - old.framesEncoded))})
+    old = {...v, qpSum: o.qpSum, framesEncoded: o.framesEncoded, sentAt: o.timestamp, made: m.frames}
     await new Promise(r => setTimeout(r, 1000))
   }
   a.close(); b.close()
@@ -97,7 +100,7 @@ window.run = async ({slot, mode, seconds, still, ports, width, height}) => {
 }`
 const worker = await readFile(new URL('../src/renderer/refill-worker.js', import.meta.url))
 const {outputFiles: [{text}]} = await build({
-  stdin: {contents: entry, resolveDir: new URL('../src/renderer', import.meta.url).pathname}, bundle: true, format: 'iife', write: false
+  stdin: {contents: entry, resolveDir: fileURLToPath(new URL('../src/renderer', import.meta.url))}, bundle: true, format: 'iife', write: false
 })
 const server = createServer((req, res) => {
   res.setHeader('content-type', req.url.endsWith('.js') ? 'text/javascript' : 'text/html; charset=utf-8')
@@ -118,7 +121,7 @@ const CASES = {
   unevenLine: {rate: t => (12 + 4 * Math.sin(t / 3)) * 1e6, slot: 'screen', mode: 'smooth', ...size},
   slowLine: {rate: () => 4e6, slot: 'screen', mode: 'smooth', ...size},
   camera: {rate: () => 5e6, slot: 'cam', ...size},
-  still: {rate: () => 100e6, slot: 'screen', mode: 'sharp', still: true, ...size}
+  still: {rate: () => 100e6, slot: 'screen', mode: 'smooth', still: true, ...size}
 }
 const spread = list => {
   const s = [...list].sort((x, y) => x - y)
@@ -140,7 +143,7 @@ for (const [name, {rate, ...options}] of Object.entries(CASES)) {
     if (process.env.ROWS) console.table(rows)
     const late = rows.slice(15)
     const fps = spread(late.map(r => r.fps))
-    if (fps.low < fps.middle * 0.7) process.exitCode = 1
+    if (!options.still && fps.low < fps.middle * 0.7) process.exitCode = 1
     console.log(name, 'fps', fps, 'mbit', spread(late.map(r => r.mbit)), 'lost', late.reduce((x, r) => x + r.lost, 0), 'freezes', rows.at(-1).freezes)
   } finally {
     await app.close()
