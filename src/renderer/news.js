@@ -4,6 +4,12 @@
  */
 export const NEWS = [
   {
+    version: '0.9.1',
+    items: [
+      ['Ringen om de andre er mere præcis', 'I nogle opkald viste den ikke helt korte lyde fra de andre, for eksempel et tastatur, selv om du kunne høre dem.']
+    ]
+  },
+  {
     version: '0.9.0',
     items: [
       ['GIF som profilbillede', 'Den bevæger sig, når du er online, og i et opkald, når du taler. Er du offline, står den stille i dæmpede farver. Kontakterne henter den direkte fra dig, når I begge er online.'],
