@@ -12,6 +12,7 @@ const {loadProfile, saveProfile} = require('./profile.cjs')
 const {createShares, plainName} = require('./shares.cjs')
 const {createTor} = require('./tor.cjs')
 const {startUpdates} = require('./updates.cjs')
+const {setUpWebRtc} = require('./webrtc.cjs')
 
 const ORIGIN = 'app://opencall'
 const DIST = path.join(__dirname, '..', '..', 'dist')
@@ -23,9 +24,7 @@ const devRelays = !app.isPackaged && process.env.OPENCALL_RELAYS ? process.env.O
 const ownAudioExcluded =
   process.platform === 'win32' && Number(os.release().split('.')[2]) >= 22000
 
-// Room members get each other's real local addresses, so calls inside one home network connect directly.
-// Addresses are encrypted with the room code before they reach a public relay.
-app.commandLine.appendSwitch('disable-features', 'WebRtcHideLocalIpsWithMdns')
+setUpWebRtc(app)
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required')
 
 protocol.registerSchemesAsPrivileged([

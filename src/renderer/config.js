@@ -31,15 +31,20 @@ export const AUDIBLE = 0.003
 export const SCREEN_AUDIO_BITRATE = 256_000
 export const START_BITRATE_KBPS = 4000
 
-export const CAMERA = {width: 1920, height: 1080, fps: 30, bitrate: 8_000_000, hint: 'motion'}
+// What to give up, step by step, when the line or the PC can't keep up. Moving pictures keep their frame rate and get
+// smaller. Text keeps its size as long as possible.
+const KEEP_FPS = [{}, {scale: 1.5}, {scale: 2}, {scale: 3}]
+const KEEP_SIZE = [{}, {fps: 20}, {fps: 15}, {fps: 10}, {fps: 10, scale: 1.5}, {fps: 10, scale: 2}]
+
+export const CAMERA = {width: 1920, height: 1080, fps: 30, bitrate: 8_000_000, hint: 'motion', steps: KEEP_FPS}
 
 // Shared screens and their sound are held back this long by the viewer, to even out small gaps on the way.
 // People talking are not delayed.
 export const SCREEN_BUFFER_MS = 400
 
 export const SCREEN_MODES = {
-  sharp: {fps: 30, bitrate: 15_000_000, hint: 'detail'},
-  smooth: {fps: 60, bitrate: 25_000_000, hint: 'motion'}
+  sharp: {fps: 30, bitrate: 15_000_000, hint: 'detail', steps: KEEP_SIZE},
+  smooth: {fps: 60, bitrate: 25_000_000, hint: 'motion', steps: KEEP_FPS}
 }
 
 export const FILE_ICE_WAIT_MS = 2500

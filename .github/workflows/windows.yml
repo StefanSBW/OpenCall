@@ -131,6 +131,14 @@ jobs:
         timeout-minutes: 5
         env:
           SHOTS: shots
+      - name: Er fps og bitrate stabile?
+        # Målingen afhænger af, hvor travl GitHubs computer er, så den må gerne slå fejl her.
+        if: always()
+        continue-on-error: true
+        run: npm run test:steady
+        timeout-minutes: 4
+        env:
+          ROWS: 1
       - name: Installer programmet, og ring op gennem de offentlige servere
         if: always()
         shell: pwsh

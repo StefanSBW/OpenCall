@@ -11,6 +11,12 @@ export const NEWS = [
     ]
   },
   {
+    version: '0.10.1',
+    items: [
+      ['Mere rolig skærmdeling og video', 'Billeder i sekundet og Mbit/s hopper ikke længere op og ned. OpenCall finder en kvalitet, som forbindelsen kan holde, og bliver på den. Det er den, der sender, som skal have den nye version.']
+    ]
+  },
+  {
     version: '0.10.0',
     items: [
       ['Gør gruppen til jeres egen', 'Giv den et billede eller en GIF, en beskrivelse, en ramme og et navn i jeres egen stil. Åbn gruppen, tryk på de tre prikker, og vælg Tilpas gruppen.'],
