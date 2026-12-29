@@ -20,7 +20,7 @@ export const FONTS = {
 }
 export const NORMAL_WEIGHT = 600
 
-const cleanColour = raw => (typeof raw === 'string' && /^#[0-9a-f]{6}$/i.test(raw) ? raw.toLowerCase() : '')
+export const cleanColour = raw => (typeof raw === 'string' && /^#[0-9a-f]{6}$/i.test(raw) ? raw.toLowerCase() : '')
 
 /** The nearest weight that a font has. */
 export const weightIn = (font, weight) => {

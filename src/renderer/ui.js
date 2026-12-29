@@ -51,7 +51,8 @@ export const looks = {me: '', motion: () => null}
 const calm = matchMedia('(prefers-reduced-motion: reduce)')
 /** The address of someone's picture in motion, if there is one and the user wants to see it. */
 export const motionOf = person => (prefs.motion && !calm.matches ? looks.motion(person) : null)
-export const styleOf = ({key, style}) => (style && (prefs.styles || key === looks.me) ? style : null)
+/** `own` is for something the user is working on, which is shown whatever they have chosen to see of others. */
+export const styleOf = ({key, style, own}) => (style && (prefs.styles || own || key === looks.me) ? style : null)
 
 /**
  * Shows a person's picture, or their first letter on a colour of their own. `moves` lets a picture that can move do so,
@@ -89,6 +90,23 @@ export const drawName = (el, person, text = person.name) => {
     color: colour && !colour2 ? legible(colour) : '',
     backgroundImage: colour2 ? `linear-gradient(90deg, ${legible(colour)}, ${legible(colour2)})` : ''
   })
+}
+
+const SPOTS = [[36, 48, -14], [128, 30, 12], [196, 92, -8], [76, 118, 18], [150, 160, -20], [30, 196, 8], [214, 206, 16]] // x, y and turn
+/** Gives a chat the colour and the emoji of its group, or makes it ordinary again. */
+export const drawChat = (el, {colour, emoji, own} = {}) => {
+  if (!prefs.styles && !own) colour = emoji = ''
+  const look = `${colour || ''}|${emoji || ''}`
+  if ((el.dataset.chat ?? '|') === look) return
+  el.dataset.chat = look
+  el.classList.toggle('tinted', Boolean(colour))
+  el.classList.toggle('sprinkled', Boolean(emoji))
+  if (colour) el.style.setProperty('--chat', colour)
+  if (!emoji) return el.style.removeProperty('--sprinkles')
+  const safe = emoji.replaceAll('&', '&amp;')
+  const spots = SPOTS.map(([x, y, turn]) => `<text transform="translate(${x} ${y}) rotate(${turn})">${safe}</text>`).join('')
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240" font-size="26" text-anchor="middle" opacity=".13">${spots}</svg>`
+  el.style.setProperty('--sprinkles', `url("data:image/svg+xml,${encodeURIComponent(svg)}")`)
 }
 
 for (const dialog of document.querySelectorAll('dialog')) {

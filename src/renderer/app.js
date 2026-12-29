@@ -2,6 +2,7 @@ import {MAILBOX_RELAYS} from './config.js'
 import {callEvents, callSize, callState, currentCall, endCall, enterCall, hasGuest, inThisCall, looksChanged, othersHere, setGuest, watchTogether} from './call.js'
 import {choosePicture} from './cropper.js'
 import {openDb} from './db.js'
+import {openEmojis} from './emoji.js'
 import {contactCode, parseContactCode} from './envelope.js'
 import {Files, motionAddress, readMotion, storeMotion} from './files.js'
 import {FilesView, sizeText} from './files-view.js'
@@ -16,9 +17,9 @@ import {newRoomCode, parseRoomCode} from './room-code.js'
 import {renewRelays} from './session.js'
 import {newsAfterUpdate, openSettings, skipNews} from './settings.js'
 import {ringTone} from './sound.js'
-import {StyleEditor} from './style-editor.js'
-import {listTime, nameOf, TalkView} from './talk.js'
-import {$, copyFrom, drawName, looks, make, notify, prefs, savePrefs, setAvatar} from './ui.js'
+import {colourRow, StyleEditor} from './style-editor.js'
+import {listTime, lookOf, nameOf, TalkView} from './talk.js'
+import {$, copyFrom, drawChat, drawName, looks, make, notify, prefs, savePrefs, setAvatar} from './ui.js'
 import {generateSecretKey, getPublicKey} from 'nostr-tools/pure'
 import {newRecoveryKey, openBackup, parseRecoveryKey, sealBackup} from './vault.js'
 import {bytesToHex, hexToBytes} from 'nostr-tools/utils'
@@ -31,9 +32,10 @@ const env = await window.desktop.env()
 
 /**
  * A picture button that remembers what was picked: {picture, motion, film, url}. `motion` is a film that is already
- * stored, and `film` a new one. onChange is called when the picture or the name is another.
+ * stored, and `film` a new one. onChange is called when the picture or the name is another. `crop` is for choosePicture().
  */
-const pictureButton = (id, nameField, onChange = () => {}) => {
+const PROFILE_CROP = {hint: 'GIF’en bevæger sig, når du er online, og i et opkald, når du taler.'}
+const pictureButton = (id, nameField, onChange = () => {}, crop = PROFILE_CROP) => {
   const button = $(id)
   let now = {picture: '', motion: null}
   const draw = () => {
@@ -41,13 +43,14 @@ const pictureButton = (id, nameField, onChange = () => {}) => {
     button.title = now.picture ? 'Skift billede' : 'Vælg billede eller GIF'
     onChange()
   }
+  /** `address` is where the stored film is, when it isn't our own. */
   const set = next => {
     if (now.film) URL.revokeObjectURL(now.url)
-    now = {...next, url: next.film ? URL.createObjectURL(next.film) : next.motion ? motionAddress(next.motion.id) : null}
+    now = {...next, url: next.film ? URL.createObjectURL(next.film) : next.motion ? (next.address === undefined ? motionAddress(next.motion.id) : next.address) : null}
     draw()
   }
   button.onclick = async () => {
-    const chosen = await choosePicture()
+    const chosen = await choosePicture(crop)
     if (chosen) set({...chosen, motion: null})
   }
   $(nameField).addEventListener('input', draw)
@@ -163,7 +166,7 @@ const drawPreview = () => {
   setAvatar($('style-preview').querySelector('.avatar'), person, {film: url})
   drawName($('style-preview').querySelector('b'), person)
 }
-const styleEditor = new StyleEditor(() => drawPreview())
+const styleEditor = new StyleEditor('style', () => drawPreview())
 const profilePicture = pictureButton('profile-picture', 'profile-name', () => {
   $('drop-picture').hidden = !profilePicture.get().picture
   styleEditor.setName(cleanName($('profile-name').value))
@@ -412,7 +415,8 @@ const talkMenu = key => {
   const group = isGroup(key)
   return [
     [icons.search, 'Søg i samtalen', () => openFinder(key)],
-    group && people.inGroup(key) && [icons.people, 'Medlemmer og navn', () => openMembers(key)],
+    group && people.inGroup(key) && [icons.edit, 'Tilpas gruppen', () => openDresser(key)],
+    group && people.inGroup(key) && [icons.people, 'Medlemmer', () => openMembers(key)],
     [icons.bellOff, chat.muted ? 'Slå notifikationer til' : 'Slå notifikationer fra', () => people.mute(key, !chat.muted)],
     [group ? icons.leave : icons.remove, !group ? 'Fjern kontakt' : people.inGroup(key) ? 'Forlad gruppen' : 'Slet samtalen', () => openRemover(key), true]
   ]
@@ -495,7 +499,6 @@ $('new-group').onclick = () => {
 let membersFor = null
 const openMembers = key => {
   membersFor = key
-  $('group-rename').value = nameOf(people.groups.get(key))
   drawMembers()
   $('members').showModal()
 }
@@ -526,11 +529,6 @@ const drawMembers = () => {
   $('add-members').disabled = all.length >= MAX_MEMBERS
 }
 people.addEventListener('change', () => $('members').open && drawMembers())
-$('rename-form').onsubmit = e => {
-  e.preventDefault()
-  people.renameGroup(membersFor, $('group-rename').value)
-  $('members').close()
-}
 $('add-members').onclick = async () => {
   const key = membersFor
   const inside = membersOf(people.groups.get(key))
@@ -540,6 +538,83 @@ $('add-members').onclick = async () => {
     leaveOut: k => inside.includes(k), none: 'Alle dine kontakter er allerede med.'
   })
   if (keys.length) people.addToGroup(key, keys)
+}
+
+// ---------- How a group looks ----------
+
+const GROUP_PICTURE = 20_000 // smaller than a profile's, because the group's members go with it
+let dressing = null // {key, before, colour, emoji} while a group is being changed
+const groupNow = () => ({
+  name: cleanName($('group-rename').value), about: $('group-about').value.trim(), picture: groupPicture.get().picture,
+  style: groupStyle.get(), colour: dressing.colour, emoji: dressing.emoji
+})
+const drawDresser = () => {
+  if (!dressing) return
+  const {name, about, picture, style, colour, emoji} = groupNow()
+  const look = {key: dressing.key.slice(2), name: name || '?', picture, style, own: true}
+  setAvatar($('group-preview').querySelector('.avatar'), look, {film: groupPicture.get().url})
+  drawName($('group-preview').querySelector('b'), look)
+  $('group-preview').querySelector('small').textContent = about || 'Sådan ser alle i gruppen den'
+  drawChat($('chat-preview'), {colour, emoji, own: true})
+  $('drop-group-picture').hidden = !picture
+  showColour(colour)
+  $('group-emoji').textContent = emoji || 'Vælg emoji'
+  $('group-emoji').classList.toggle('chosen', Boolean(emoji))
+  $('drop-group-emoji').hidden = !emoji
+}
+const showColour = colourRow($('group-colour'), 'Almindelig', colour => {
+  dressing.colour = colour
+  drawDresser()
+})
+const groupStyle = new StyleEditor('group-style', drawDresser)
+const groupPicture = pictureButton('group-picture', 'group-rename', () => {
+  groupStyle.setName(cleanName($('group-rename').value))
+  drawDresser()
+}, {most: GROUP_PICTURE, hint: 'GIF’en bevæger sig, når andre i gruppen er online.', square: true})
+$('group-about').oninput = drawDresser
+$('drop-group-picture').onclick = () => groupPicture.set({picture: '', motion: null})
+$('group-emoji').onclick = e => openEmojis(e.currentTarget, emoji => {
+  dressing.emoji = emoji
+  drawDresser()
+})
+$('drop-group-emoji').onclick = () => {
+  dressing.emoji = ''
+  drawDresser()
+}
+const openDresser = key => {
+  const group = people.groups.get(key)
+  const {picture, motion, style, about, colour, emoji} = people.groupLook(key)
+  dressing = null // nothing is drawn until all of it is in place
+  $('group-rename').value = nameOf(group)
+  $('group-about').value = about
+  groupStyle.set(style)
+  groupPicture.set({picture, motion, address: files.motion(lookOf(people, group))})
+  dressing = {key, colour, emoji}
+  dressing.before = groupNow()
+  drawDresser()
+  $('dresser').showModal()
+  $('dresser').scrollTop = 0
+}
+people.addEventListener('change', () => $('dresser').open && !people.inGroup(dressing.key) && $('dresser').close())
+$('dress-form').onsubmit = async e => {
+  e.preventDefault()
+  const {key, before} = dressing
+  const now = groupNow()
+  if (!now.name) return
+  const {film} = groupPicture.get()
+  // Only what was changed here, so it doesn't undo what someone else has changed in the meantime.
+  const parts = Object.fromEntries(Object.entries(now).filter(([part, v]) => JSON.stringify(v) !== JSON.stringify(before[part]) || (part === 'picture' && film)))
+  $('dress-save').disabled = true
+  try {
+    if (film) await files.giveMotion(key, film, motion => people.customizeGroup(key, {...parts, motion}))
+    else await people.customizeGroup(key, parts)
+    $('dresser').close()
+  } catch (err) {
+    console.error(err)
+    notify('Gruppens udseende kunne ikke gemmes på computeren. Prøv igen.')
+  } finally {
+    $('dress-save').disabled = false
+  }
 }
 
 // ---------- Searching ----------
@@ -576,7 +651,7 @@ const find = async () => {
     const chat = people.talk(m.contact)
     const row = Object.assign(make('button', 'contact'), {type: 'button'})
     const avatar = make('span', `avatar ${isGroup(chat.key) ? 'crowd' : ''}`)
-    setAvatar(avatar, {...chat, key: isGroup(chat.key) ? chat.key.slice(2) : chat.key, name: nameOf(chat)})
+    setAvatar(avatar, lookOf(people, chat))
     const lines = make('span', 'lines')
     const who = m.mine ? 'Dig' : personOf(m.from ?? m.contact).name
     lines.append(make('b', '', isGroup(chat.key) || m.mine ? `${who} · ${nameOf(chat)}` : who), excerptOf(m.text, wanted))

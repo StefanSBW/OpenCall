@@ -187,7 +187,7 @@
     </div>
     <button type="button" id="drop-picture" class="link">Fjern billede</button>
     <div id="style" class="group">
-      <div id="style-preview" aria-hidden="true">
+      <div id="style-preview" class="style-preview" aria-hidden="true">
         <span class="online"><span class="avatar"></span></span>
         <span class="lines"><b></b><small>Sådan ser dine kontakter dig</small></span>
       </div>
@@ -262,20 +262,58 @@
 </dialog>
 
 <dialog id="members">
-  <form id="rename-form" autocomplete="off">
-    <h2>Gruppen</h2>
-    <label for="group-rename">Navn</label>
-    <div class="row">
-      <input id="group-rename" maxlength="40" required spellcheck="false">
-      <button type="submit">Gem navn</button>
-    </div>
-  </form>
-  <h3>Medlemmer</h3>
+  <h2>Medlemmer</h2>
   <ul id="member-list"></ul>
   <div class="actions">
     <button type="button" id="add-members">Tilføj medlemmer</button>
     <button type="button" class="primary" data-close>Færdig</button>
   </div>
+</dialog>
+
+<dialog id="dresser" aria-labelledby="dresser-title">
+  <form id="dress-form" autocomplete="off">
+    <h2 id="dresser-title">Tilpas gruppen</h2>
+    <div class="who">
+      <button type="button" id="group-picture" class="picture crowd" aria-label="Vælg billede"></button>
+      <div>
+        <label for="group-rename">Navn</label>
+        <input id="group-rename" maxlength="40" required spellcheck="false">
+      </div>
+    </div>
+    <button type="button" id="drop-group-picture" class="link">Fjern billede</button>
+    <label for="group-about">Beskrivelse</label>
+    <input id="group-about" maxlength="140" placeholder="Hvad er gruppen til?">
+    <div class="group">
+      <div id="chat-preview" aria-hidden="true"><p>Hvad skal vi i aften?</p><p class="mine">Det samme som i går!</p></div>
+      <fieldset id="group-colour"><legend>Farve i chatten</legend><div class="colours"></div></fieldset>
+      <fieldset><legend>Emoji i baggrunden</legend>
+        <div class="row"><button type="button" id="group-emoji"></button><button type="button" id="drop-group-emoji" class="link">Fjern</button></div>
+      </fieldset>
+    </div>
+    <div class="group">
+      <div id="group-preview" class="style-preview" aria-hidden="true">
+        <span class="avatar crowd"></span>
+        <span class="lines"><b></b><small></small></span>
+      </div>
+      <fieldset id="group-style-fonts"><legend>Skrifttype</legend><div></div></fieldset>
+      <div class="split">
+        <div>
+          <label for="group-style-weight">Tykkelse</label>
+          <input type="range" id="group-style-weight" step="100">
+        </div>
+        <label class="check"><input type="checkbox" id="group-style-italic"> <span>Kursiv</span></label>
+      </div>
+      <fieldset id="group-style-colour"><legend>Farve på navnet</legend><div class="colours"></div></fieldset>
+      <fieldset id="group-style-colour2"><legend>Glid over i en anden farve</legend><div class="colours"></div></fieldset>
+      <fieldset id="group-style-frame"><legend>Ramme om billedet</legend><div class="colours"></div></fieldset>
+      <button type="button" id="group-style-reset" class="link">Nulstil stilen</button>
+    </div>
+    <p class="hint">Alle i gruppen ser det samme og kan ændre det. De skal have version 0.10.0 eller nyere.</p>
+    <div class="actions">
+      <button type="button" class="quiet" data-close>Annuller</button>
+      <button type="submit" id="dress-save" class="primary">Gem</button>
+    </div>
+  </form>
 </dialog>
 
 <dialog id="finder" aria-label="Søg i samtaler">
@@ -428,8 +466,8 @@
       <p class="hint">Ingen ringetone og ingen notifikationer. Dine kontakter kan se, at du ikke vil forstyrres.</p>
     </div>
     <div class="group">
-      <h3>Andres profiler</h3>
-      <label class="check"><input type="checkbox" id="set-styles"> <span>Vis navne og billeder i den stil, folk selv har valgt</span></label>
+      <h3>Andres profiler og grupper</h3>
+      <label class="check"><input type="checkbox" id="set-styles"> <span>Vis navne, billeder og chats i den stil, der er valgt til dem</span></label>
       <label class="check"><input type="checkbox" id="set-motion"> <span>Lad GIF’er bevæge sig</span></label>
     </div>
     <div class="group">

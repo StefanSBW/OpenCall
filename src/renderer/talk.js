@@ -5,7 +5,7 @@ import {isOnlyEmoji, parseText, plainText} from './format.js'
 import {isGroup} from './groups.js'
 import {icons} from './icons.js'
 import {youtubeId} from './sites.js'
-import {$, drawName, make, notify, setAvatar} from './ui.js'
+import {$, drawChat, drawName, make, notify, setAvatar} from './ui.js'
 
 const PAGE = 100
 const TYPING_MS = 3000 // how often we tell that we are writing
@@ -25,7 +25,11 @@ const callLength = s => (s < 60 ? 'under et minut' : s < 3600 ? `${Math.round(s 
 const isEvent = m => !['text', 'picture', 'deleted'].includes(m.kind)
 
 export const nameOf = person => (isGroup(person?.key) ? person.name.v || 'Gruppe' : person?.name || `${contactCode(person.key).slice(0, 12)}…`)
-const lookOf = talk => ({key: isGroup(talk.key) ? talk.key.slice(2) : talk.key, picture: talk.picture ?? '', style: talk.style, name: nameOf(talk)})
+/** What setAvatar and drawName need to show a contact or a group. */
+export const lookOf = (people, talk) =>
+  isGroup(talk.key)
+    ? {...people.groupLook(talk.key), key: talk.key.slice(2), group: talk.key, name: nameOf(talk)}
+    : {key: talk.key, picture: talk.picture ?? '', style: talk.style, name: nameOf(talk)}
 
 /** Text with its formatting. Nothing in a message is ever treated as HTML. */
 export const drawText = (text, people = [], me = '') => {
@@ -203,16 +207,21 @@ export class TalkView {
   #lines(talk, bottom) {
     const lines = make('span', 'lines')
     const name = make('b')
-    drawName(name, lookOf(talk))
+    drawName(name, lookOf(this.#people, talk))
     lines.append(name, make('small', '', bottom))
     return lines
+  }
+
+  /** Is this a group where one of the others is online? */
+  #anyone(key) {
+    return isGroup(key) && this.#people.others(key).some(k => this.#people.online(k))
   }
 
   #avatar(talk, online) {
     const {key} = talk
     const avatar = this.#faces.get(key) ?? make('span', `avatar ${isGroup(key) ? 'crowd' : ''}`)
     this.#faces.set(key, avatar)
-    setAvatar(avatar, lookOf(talk), {moves: Boolean(online), away: this.#people.accepted(key) && !online})
+    setAvatar(avatar, lookOf(this.#people, talk), {moves: Boolean(online) || this.#anyone(key), away: this.#people.accepted(key) && !online})
     if (!online) return avatar
     const wrap = make('span', `online ${this.#people.busy(talk.key) ? 'busy' : ''}`)
     wrap.append(avatar)
@@ -238,6 +247,10 @@ export class TalkView {
     const other = who === me ? 'dig' : who && nameOf({key: who, name: this.#people.person(who).name || whoName})
     if (what === 'made') return `${name(by)} oprettede gruppen`
     if (what === 'named') return `${name(by)} omdøbte gruppen til ${text}`
+    if (what === 'pictured') return `${name(by)} skiftede gruppens billede`
+    if (what === 'unpictured') return `${name(by)} fjernede gruppens billede`
+    if (what === 'described') return text ? `${name(by)} skrev om gruppen: ${text}` : `${name(by)} fjernede gruppens beskrivelse`
+    if (what === 'styled') return `${name(by)} gav gruppen et nyt udseende`
     if (what === 'joined') return `${name(by)} tilføjede ${other}`
     if (what === 'left') return by === who ? `${name(who)} forlod gruppen` : `${name(by)} fjernede ${other}`
     return ''
@@ -310,6 +323,7 @@ export class TalkView {
     $('talk').classList.toggle('empty', !talk)
     $('home-inner').classList.toggle('talking', Boolean(talk))
     if (!talk) {
+      drawChat($('messages'))
       const none = ![...people.contacts.values()].some(c => c.state !== 'ignored') && !people.groups.size
       $('no-talk').querySelector('h2').textContent = none ? 'Tilføj din første kontakt' : 'Vælg en samtale'
       $('no-talk').querySelector('p').textContent = none
@@ -323,14 +337,17 @@ export class TalkView {
     const avatar = $('talk-head').querySelector('.avatar')
     avatar.classList.toggle('crowd', group)
     const away = !group && !people.online(this.open)
-    setAvatar(avatar, lookOf(talk), {moves: !away, away})
-    drawName($('talk-name'), lookOf(talk))
+    const look = lookOf(people, talk)
+    setAvatar(avatar, look, {moves: group ? this.#anyone(this.open) : !away, away})
+    drawName($('talk-name'), look)
+    drawChat($('messages'), group ? look : {})
     const online = group ? people.others(this.open).filter(k => people.online(k)).length : people.online(this.open)
     const member = people.canWrite(this.open)
     const count = group ? people.others(this.open).length + (member ? 1 : 0) : 0
     $('talk-status').textContent = !group
       ? people.busy(this.open) ? 'Vil ikke forstyrres' : online ? 'Online' : 'Offline'
-      : member ? `${count} ${count === 1 ? 'medlem' : 'medlemmer'}${online ? ` · ${online === 1 ? '1 anden' : `${online} andre`} online` : ''}` : 'Du er ikke med længere'
+      : member ? `${count} ${count === 1 ? 'medlem' : 'medlemmer'}${online ? ` · ${online === 1 ? '1 anden' : `${online} andre`} online` : ''}${look.about ? ` · ${look.about}` : ''}` : 'Du er ikke med længere'
+    $('talk-status').title = look.about ?? ''
     $('talk-status').classList.toggle('on', Boolean(online) && !group && !people.busy(this.open))
     $('talk-status').classList.toggle('busy', !group && people.busy(this.open))
     const inCall = group && this.#calls.isMine(this.open)
@@ -517,7 +534,7 @@ export class TalkView {
 
   #quickReact(anchor, m) {
     const bar = $('quick-react')
-    const buttons = quickEmojis().map(emoji => Object.assign(make('button', '', emoji), {type: 'button', onclick: () => {
+    const buttons = quickEmojis(isGroup(this.open) ? this.#people.groupLook(this.open).emoji : '').map(emoji => Object.assign(make('button', '', emoji), {type: 'button', onclick: () => {
       bar.hidePopover()
       this.#react(m, emoji)
     }}))

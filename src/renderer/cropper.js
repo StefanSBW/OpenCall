@@ -16,16 +16,16 @@ const pickFile = () =>
     input.click()
   })
 
-/** A square JPEG that is small enough to go with a message through the relays. */
-const toPicture = canvas => {
+/** A square JPEG of at most `most` characters, so it is small enough to go with a message through the relays. */
+const toPicture = (canvas, most) => {
   for (let quality = 0.88; ; quality -= 0.08) {
     const picture = canvas.toDataURL('image/jpeg', quality)
-    if (picture.length < PICTURE_LENGTH || quality < 0.1) return picture
+    if (picture.length < most || quality < 0.1) return picture
   }
 }
 
 /** Lets the user move, zoom and turn an image inside the circle. Resolves to draw(g, image, side), or null. */
-const place = (image, moving, work) =>
+const place = (image, {hint, square}, work) =>
   new Promise(resolve => {
     const {naturalWidth: w, naturalHeight: h} = image
     const stage = $('crop-stage')
@@ -98,8 +98,9 @@ const place = (image, moving, work) =>
       draw()
     }
     let closed = false
-    $('crop-hint').textContent = moving ? 'GIF’en bevæger sig, når du er online, og i et opkald, når du taler.' : ''
-    $('crop-hint').hidden = !moving
+    stage.classList.toggle('square', square)
+    $('crop-hint').textContent = hint
+    $('crop-hint').hidden = !hint
     const use = $('crop-use')
     use.disabled = false
     use.textContent = 'Brug billedet'
@@ -138,9 +139,10 @@ const place = (image, moving, work) =>
 
 /**
  * Lets the user pick an image and place it. Returns {picture, film}, where the picture is a small square JPEG and
- * the film is the same in motion, if there is any. Returns null if the user changes their mind.
+ * the film is the same in motion, if there is any. Returns null if the user changes their mind. `hint` is shown with a
+ * picture that moves, and `square` is for one that isn't shown in a circle.
  */
-export const choosePicture = async () => {
+export const choosePicture = async ({most = PICTURE_LENGTH, hint = '', square = false} = {}) => {
   const file = await pickFile()
   if (!file) return null
   if (file.size > PICTURE_MAX) return void notify('Billedet må højst fylde 25 MB.')
@@ -150,7 +152,7 @@ export const choosePicture = async () => {
     await image.decode()
     if (!image.naturalWidth) throw new Error('no size')
     const moving = await isMoving(file)
-    return await place(image, moving, async (draw, progress) => {
+    return await place(image, {hint: moving ? hint : '', square}, async (draw, progress) => {
       const canvas = Object.assign(document.createElement('canvas'), {width: SIDE, height: SIDE})
       let still = false
       const film = moving && (await recordMotion(file, SIDE, (g, frame) => {
@@ -160,7 +162,7 @@ export const choosePicture = async () => {
         still = true
       }, progress))
       if (!moving) draw(canvas.getContext('2d'), image, SIDE)
-      return {picture: toPicture(canvas), film: film || null}
+      return {picture: toPicture(canvas, most), film: film || null}
     })
   } catch (err) {
     console.warn('picture', err)

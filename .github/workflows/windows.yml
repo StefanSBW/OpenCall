@@ -48,6 +48,12 @@ jobs:
         timeout-minutes: 4
         env:
           SHOTS: shots
+      - name: Gruppens udseende
+        if: always()
+        run: node test/group-look.mjs
+        timeout-minutes: 4
+        env:
+          SHOTS: shots
       - name: Menuen under et opkald
         if: always()
         run: node test/menu.mjs

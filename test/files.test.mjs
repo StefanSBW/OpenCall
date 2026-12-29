@@ -17,7 +17,7 @@ const {Files} = await import('../src/renderer/files.js')
 const setup = async (saved = []) => {
   stopped.length = 0
   const store = new Map(saved.map(f => [f.id, f]))
-  const people = Object.assign(new EventTarget(), {contacts: new Map(), offer: () => {}, withdraw: () => {}, accepted: () => true, online: () => false})
+  const people = Object.assign(new EventTarget(), {contacts: new Map(), groups: new Map(), offer: () => {}, withdraw: () => {}, accepted: () => true, online: () => false})
   const db = {all: async () => [...store.values()], put: async (_s, f) => void store.set(f.id, f), delete: async (_s, id) => void store.delete(id)}
   const files = new Files({people, db, inCall: () => false, days: () => 30})
   await files.load()
