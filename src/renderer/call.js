@@ -11,6 +11,7 @@ import {clock, WatchView} from './watch-view.js'
 
 const ALONE_MS = 5000 // a short drop-out shouldn't end the call
 const CONNECT_MS = 45_000
+const LEVELS_MS = 10 // sound comes in pieces of 20 ms, and only the newest can be seen, so looking less often misses some
 const RELEASE_MS = 200 // push-to-talk lets the end of a word through
 
 const env = await window.desktop.env()
@@ -118,7 +119,7 @@ export const enterCall = async ({code, contacts, group = null, title = '', video
   }
   relayStatus()
   drawInfo()
-  timers = [setInterval(relayStatus, 1000), setInterval(updateLevels, 40), setInterval(updateStats, 1000), setInterval(checkAlone, 500), setInterval(drawInfo, 1000)]
+  timers = [setInterval(relayStatus, 1000), setInterval(updateLevels, LEVELS_MS), setInterval(updateStats, 1000), setInterval(checkAlone, 500), setInterval(drawInfo, 1000)]
   render()
   if (video) startCamera()
 }
