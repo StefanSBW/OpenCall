@@ -103,6 +103,7 @@ export class CallSession extends EventTarget {
     const shapes = splitUpload(peers.map(p => p.demand), {cam: limit('cam'), screen: limit('screen')}, this.#budget)
     peers.forEach((p, i) => {
       for (const slot of ['cam', 'screen']) if (limit(slot)) p.link.setShape(slot, shapes[i][slot])
+      if (limit('screenAudio')) p.link.setShape('screenAudio', {active: p.demand.screen})
     })
   }
 

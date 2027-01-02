@@ -6,6 +6,7 @@ import {Gate, soften} from '../src/renderer/gate.js'
 import {GroupCalls} from '../src/renderer/group-calls.js'
 import {readLinkStats} from '../src/renderer/stats.js'
 import {cleanDemand, splitUpload} from '../src/renderer/upload.js'
+import {zoomFor} from '../src/renderer/zoom.js'
 import {friends, settle} from './world.mjs'
 
 const {createHotkeys} = createRequire(import.meta.url)('../src/main/hotkeys.cjs')
@@ -88,6 +89,17 @@ test('everyone is sent what they look at, within what the line can take', () => 
   const total = four.flatMap(p => [p.cam.bitrate, p.screen.bitrate]).reduce((a, b) => a + b)
   assert.ok(total <= 40_000_100 && total > 39_000_000, `${total}`)
   assert.deepEqual(splitUpload([full], {cam: null, screen: null})[0], {cam: {active: false}, screen: {active: false}})
+})
+
+test('a shared screen can be enlarged to fill a wider one, without losing its sides', () => {
+  const shared = {width: 1920, height: 1080}
+  const zoom = (width, height, picture = shared) => zoomFor({width, height}, picture)
+  assert.ok(Math.abs(shared.width * zoom(3440, 1440) * (1440 / 1080) - 3440) < 1, 'a 21:9 screen is filled from side to side')
+  assert.equal(zoom(5120, 1440), zoom(2400, 1000), 'an even wider place does not cut into the film')
+  assert.equal(zoom(2560, 1440), 1)
+  assert.equal(zoom(1000, 1000), 1)
+  assert.equal(zoom(3440, 1440, {width: 3440, height: 1440}), 1)
+  assert.equal(zoom(3440, 1440, {width: 0, height: 0}), 1)
 })
 
 test('a bad connection is noticed, and one bad second is not', () => {

@@ -229,12 +229,12 @@ export class MediaLink {
     if (!wanted.track || !params.encodings?.length) return
     const {bitrate, fps, scale, active} = this.#limits(slot)
     const encoding = params.encodings[0]
+    encoding.active = active
     if (bitrate) encoding.maxBitrate = bitrate
     if (KIND[slot] === 'audio') {
       encoding.priority = 'high'
       encoding.networkPriority = 'high'
     } else {
-      encoding.active = active
       encoding.scaleResolutionDownBy = scale
       if (fps) encoding.maxFramerate = fps
       // Left alone, WebRTC changes the frame rate or the size all the time. #pace() does it in a few fixed steps instead.

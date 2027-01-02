@@ -398,13 +398,25 @@ progress::-webkit-progress-value { background: var(--accent); border-radius: 3px
 .label .fair svg { color: var(--accent); }
 .extras { position: absolute; right: 8px; top: 8px; left: 8px; display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: 6px; opacity: 0; transition: opacity .12s; }
 .tile:hover .extras, .tile:focus-within .extras { opacity: 1; }
+/* Only the buttons catch the mouse, so the picture can be clicked between them. */
+.extras { pointer-events: none; }
+.extras > * { pointer-events: auto; }
 .extras > * { padding: 3px 9px; border-radius: 6px; background: rgb(12 14 15 / .78); font-size: 12px; font-variant-numeric: tabular-nums; }
 .extras > .stats:empty { display: none; }
 .extras button { padding: 4px; line-height: 0; }
 .extras svg { width: 18px; height: 18px; }
 .extras input[type="range"] { width: 90px; margin: 0; padding: 3px 9px; height: 26px; }
 .guest .extras { display: none; }
+.extras .worded { display: flex; align-items: center; gap: 5px; padding-right: 9px; }
+.extras .worded span { line-height: 18px; }
+#call.staged #tiles .worded { padding-right: 4px; }
+#call.staged #tiles .worded span { display: none; }
+.watch-again { position: absolute; inset: 0; margin: auto; width: fit-content; height: fit-content; display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.watch-again svg { width: 20px; height: 20px; display: block; }
+#call.staged #tiles .watch-again { padding: 5px 10px; font-size: 13px; }
 .tile:fullscreen { border-radius: 0; background: #000; }
+.tile.idle:fullscreen { cursor: none; }
+.tile.idle:fullscreen :is(.extras, .label) { opacity: 0; }
 
 #waiting { order: 1; margin: auto; max-width: 420px; }
 #waiting, #waiting > div { display: grid; gap: 10px; justify-items: center; text-align: center; }

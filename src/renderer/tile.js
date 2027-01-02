@@ -1,6 +1,7 @@
 import {icons} from './icons.js'
 import {MotionPlayer} from './motion.js'
 import {drawName, hueOf, motionOf, prefs, savePrefs, setAvatar} from './ui.js'
+import {zoomFor} from './zoom.js'
 
 const el = (tag, className) => Object.assign(document.createElement(tag), {className})
 const button = (icon, title, act) => {
@@ -76,6 +77,8 @@ class Sound {
 
 const MOTION_REST_MS = 900 // a picture moves on through the short breaks between words
 
+const IDLE_MS = 2500 // in full screen, what lies on top of the picture goes away when the mouse has been still this long
+
 const LEVELS = {fair: 'Lidt ustabil forbindelse', poor: 'Dårlig forbindelse'}
 
 /** One person or one shared screen. onHide(hidden) is called when the user hides a picture or shows it again. */
@@ -88,6 +91,10 @@ export class Tile {
   #lastSound = -1000
   #player = null
   #tools
+  #zoom = null
+  #zoomed = false
+  #resized = null
+  #idle = 0
 
   constructor({key, self, screen, guest}, {speaker, deaf, onHide}) {
     this.el = el('div', `tile ${self ? 'self' : guest ? 'guest' : 'peer'} ${screen ? 'screen' : 'person'}`)
@@ -124,20 +131,41 @@ export class Tile {
     this.#tools = [pop, full]
     this.extras.append(pop, full)
     if (!self && !guest) {
-      this.hide = button('eyeOff', '', () => {
+      const toggle = () => {
         this.hidden = !this.hidden
+        if (this.hidden) {
+          if (document.fullscreenElement === this.el) document.exitFullscreen().catch(() => {})
+          if (document.pictureInPictureElement === this.video) document.exitPictureInPicture().catch(() => {})
+        }
         onHide(this.hidden)
-      })
+      }
+      this.hide = button('eyeOff', '', toggle)
       full.before(this.hide)
+      if (screen) {
+        this.hide.classList.add('worded')
+        this.#zoom = button('zoomIn', '', () => {
+          this.#zoomed = !this.#zoomed
+          this.#fit()
+        })
+        this.#zoom.classList.add('worded')
+        this.hide.before(this.#zoom)
+        this.watch = Object.assign(el('button', 'watch-again'), {type: 'button', innerHTML: `${icons.eye}<span>Se med igen</span>`, title: 'Se skærmdelingen igen', onclick: toggle})
+        this.#resized = new ResizeObserver(() => this.#fit())
+        this.#resized.observe(this.el)
+        this.video.onresize = () => this.#fit()
+      }
     }
+    this.el.onpointermove = () => this.#stir()
+    this.el.onfullscreenchange = () => this.#stir()
     this.el.ondblclick = e => !e.composedPath().includes(this.extras) && !this.video.hidden && full.click()
     this.el.append(this.video, this.avatar, this.label, this.extras)
+    if (this.watch) this.el.append(this.watch)
   }
 
   update({name, note = '', person, muted, deaf, video, audio = null, screen, guest, status}) {
     const shown = video && !this.hidden ? video : null
     drawName(this.who, screen || !person ? {} : person, name)
-    this.after.data = note + (status ? ` · ${status}` : video && this.hidden ? ' · Skjult' : '')
+    this.after.data = note + (status ? ` · ${status}` : video && this.hidden ? (screen ? ' · Du ser ikke med' : ' · Skjult') : '')
     this.icon.hidden = !muted && !deaf
     const icon = deaf ? 'headphonesOff' : 'micOff'
     if (this.icon.dataset.icon !== icon) {
@@ -155,22 +183,48 @@ export class Tile {
     for (const tool of this.#tools) tool.hidden = !shown
     if (this.hide) {
       const look = this.hidden ? 'eye' : 'eyeOff'
-      this.hide.hidden = !video
+      this.hide.hidden = !video || Boolean(this.watch && this.hidden)
       if (this.hide.dataset.look !== look) {
         this.hide.dataset.look = look
-        this.hide.innerHTML = icons[look]
-        this.hide.title = this.hidden ? 'Vis igen' : 'Skjul, og spar på forbindelsen'
+        this.hide.innerHTML = icons[look] + (screen ? '<span>Stop med at se</span>' : '')
+        this.hide.title = this.hidden ? 'Vis igen' : screen ? 'Stop med at se og høre skærmdelingen' : 'Skjul, og spar på forbindelsen'
         this.hide.setAttribute('aria-label', this.hide.title)
       }
     }
+    if (this.watch) this.watch.hidden = !this.hidden
+    this.#fit()
     if (!this.#sound) return
-    this.#sound.set(audio)
-    this.#volume.hidden = !audio
+    // The sound of a shared screen belongs to its picture. A person can still be heard with the camera hidden.
+    const heard = screen && this.hidden ? null : audio
+    this.#sound.set(heard)
+    this.#volume.hidden = !heard
     const key = person?.key || this.el.dataset.key
     const volumeKey = screen ? `screen/${key}` : key
     if (this.#volumeKey === volumeKey) return
     this.#volumeKey = volumeKey
     this.#setVolume(prefs.volumes[volumeKey] ?? 100)
+  }
+
+  /** Enlarges the picture if that is chosen, and only offers it where there is something to gain. */
+  #fit() {
+    if (!this.#zoom) return
+    const {clientWidth: width, clientHeight: height} = this.el
+    const zoom = this.video.hidden ? 1 : zoomFor({width, height}, {width: this.video.videoWidth, height: this.video.videoHeight})
+    this.#zoom.hidden = zoom === 1
+    this.video.style.transform = this.#zoomed && zoom > 1 ? `scale(${zoom.toFixed(4)})` : ''
+    const look = this.#zoomed ? 'zoomOut' : 'zoomIn'
+    if (this.#zoom.dataset.look === look) return
+    this.#zoom.dataset.look = look
+    this.#zoom.innerHTML = `${icons[look]}<span>${this.#zoomed ? 'Vis hele billedet' : 'Zoom ind'}</span>`
+    this.#zoom.title = this.#zoomed ? 'Vis hele billedet' : 'Zoom ind, så en bred film fylder pladsen'
+    this.#zoom.setAttribute('aria-label', this.#zoom.title)
+  }
+
+  /** The mouse is always over a picture in full screen, so there it has to move for the buttons to be shown. */
+  #stir() {
+    clearTimeout(this.#idle)
+    this.el.classList.remove('idle')
+    if (document.fullscreenElement === this.el) this.#idle = setTimeout(() => this.el.classList.add('idle'), IDLE_MS)
   }
 
   #setMotion(url) {
@@ -223,6 +277,8 @@ export class Tile {
   }
 
   remove() {
+    clearTimeout(this.#idle)
+    this.#resized?.disconnect()
     this.#player?.close()
     this.#sound?.close()
     if (document.pictureInPictureElement === this.video) document.exitPictureInPicture().catch(() => {})

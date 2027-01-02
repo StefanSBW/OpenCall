@@ -42,6 +42,8 @@ export const icons = {
   signal: svg('<path d="M5 19v-3M10 19v-6M15 19v-9M20 19V6"/>'),
   popOut: svg('<path d="M11 5H5.500A1.500 1.500 0 0 0 4 6.500v11A1.500 1.500 0 0 0 5.500 19h13a1.500 1.500 0 0 0 1.500-1.500V13"/><rect x="12.500" y="4" width="8.500" height="6" rx="1"/>'),
   full: svg('<path d="M4.500 9V4.500H9M15 4.500h4.500V9M19.500 15v4.500H15M9 19.500H4.500V15"/>'),
+  zoomIn: svg('<circle cx="10.500" cy="10.500" r="6"/><path d="M15 15l5 5M10.500 8v5M8 10.500h5"/>'),
+  zoomOut: svg('<circle cx="10.500" cy="10.500" r="6"/><path d="M15 15l5 5M8 10.500h5"/>'),
   eye: svg(eye),
   eyeOff: svg(eye + slash),
   copy: svg('<rect x="8.500" y="8.500" width="11" height="11" rx="2"/><path d="M15.500 8.500v-2a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2"/>'),
