@@ -82,10 +82,12 @@ export const placeBeside = (popover, anchor) => {
   popover.style.top = `${Math.max(8, top)}px`
 }
 
-/** A small menu: [[icon, text, act, danger], …]. */
+/** A small menu: [[icon, text, act, danger], …]. A text by itself is a heading. */
 export const openMenu = (anchor, items) => {
   const menu = $('menu')
-  menu.replaceChildren(...items.filter(Boolean).map(([icon, text, act, danger]) => {
+  menu.replaceChildren(...items.filter(Boolean).map(item => {
+    if (typeof item === 'string') return make('small', '', item)
+    const [icon, text, act, danger] = item
     const b = Object.assign(make('button', danger ? 'wide risky' : 'wide'), {type: 'button', innerHTML: icon})
     b.role = 'menuitem'
     b.append(text)
@@ -95,14 +97,17 @@ export const openMenu = (anchor, items) => {
     }
     return b
   }))
+  // Nothing outside what is on a full screen can be clicked.
+  ;(document.fullscreenElement ?? document.body).append(menu)
   menu.showPopover()
   placeBeside(menu, anchor)
   menu.querySelector('button')?.focus()
 }
+$('menu').onclick = $('menu').ondblclick = e => e.stopPropagation() // what it lies in may do something else
 $('menu').onkeydown = e => {
   const step = {ArrowDown: 1, ArrowUp: -1}[e.key]
   if (!step) return
   e.preventDefault()
-  const all = [...$('menu').children]
+  const all = [...$('menu').querySelectorAll('button')]
   all[(all.indexOf(document.activeElement) + step + all.length) % all.length].focus()
 }

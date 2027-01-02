@@ -16,7 +16,7 @@ Fra version 0.2.0 henter programmet selv nye versioner. De installeres, når pro
 
 4. Tryk på plusset ved "Grupper" for at lave en fast gruppe. Den har sin egen chat og sit eget opkald, som medlemmerne kan hoppe ind og ud af. Alle i en gruppe skal have version 0.6.0 eller nyere. Under de tre prikker kan I give gruppen billede, navnestil, beskrivelse, chatfarve og emoji.
 
-Under et opkald ligger samtalen under billederne, og kanten imellem dem kan trækkes op og ned. Knapperne til opkaldet er nederst til venstre ved din profil. En gruppes medlemmer står til højre for chatten.
+Under et opkald ligger samtalen under billederne, og kanten imellem dem kan trækkes op og ned. Knapperne til opkaldet er under billederne og nederst til venstre ved din profil. I fuld skærm kommer de frem, når musen bevæges. En gruppes medlemmer står til højre for chatten.
 
 Når vinduet lukkes, kører OpenCall videre ved uret, så andre kan ringe. Det kan slås fra under indstillinger. En rumkode kan stadig bruges til at mødes med nogen, der ikke er kontakter.
 

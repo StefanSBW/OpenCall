@@ -208,8 +208,12 @@ try {
   await new Promise(r => setTimeout(r, 4000))
   console.log('     screen:', await anna.page.textContent('#stage .stats'))
   await shot(anna.page, '5-screen')
-  await bo.page.click('#toggle-screen')
+  await anna.page.hover('#stage .tile')
+  await anna.page.click('#stage [title="Fuld skærm"]')
+  await until('the buttons are on the full screen', () => anna.page.isVisible('.tile:fullscreen > #bar'))
+  await bo.page.click('#bar [data-does="toggle-screen"]')
   await until('the screen goes away when Bo stops', async () => (await count(anna.page, '.tile.screen')) === 0)
+  await until('and the buttons are back in the call', () => anna.page.isVisible('#call > #bar'))
 
   await bo.page.click('#toggle-panel')
   assert.equal(await bo.page.isVisible('#talk'), false)

@@ -237,7 +237,8 @@ button.contact:focus-visible { outline-offset: -2px; }
 /* Small panels */
 [popover]:not(#notice) { inset: auto; margin: 0; padding: 5px; border: 1px solid #3b4247; border-radius: 12px; background: var(--surface); color: var(--text); box-shadow: 0 10px 32px rgb(0 0 0 / .45); }
 #menu { min-width: 210px; }
-#menu .wide { width: 100%; padding: 8px 12px; font-size: 14px; }
+#menu small { display: block; padding: 8px 12px 2px; font-size: 12px; }
+#menu .wide { width: 100%; max-width: 360px; white-space: nowrap; overflow: hidden; padding: 8px 12px; font-size: 14px; }
 #menu .wide:hover, #menu .wide:focus-visible { background: var(--raised); outline: none; }
 #menu .risky, #menu .risky svg { color: var(--alert); }
 #quick-react button { width: 38px; height: 38px; padding: 0; font-size: 21px; background: none; }
@@ -405,6 +406,29 @@ progress::-webkit-progress-value { background: var(--accent); border-radius: 3px
 .extras input[type="range"] { width: 90px; margin: 0; padding: 3px 9px; height: 26px; }
 .guest .extras { display: none; }
 .tile:fullscreen { border-radius: 0; background: #000; }
+
+/* The buttons in the call. On a full screen they lie on top of the picture. */
+#bar { flex: none; order: 3; align-self: center; display: flex; gap: 8px; cursor: default; }
+#bar > div { display: flex; padding: 4px; border-radius: 12px; background: var(--surface); }
+#bar button { position: relative; width: 42px; height: 38px; padding: 0; display: grid; place-items: center; background: none; }
+#bar button:hover { background: var(--hover); }
+#bar svg { width: 21px; height: 21px; }
+#bar [data-choose] { width: 22px; margin-right: 4px; color: var(--muted); }
+#bar [data-choose]:last-child { margin-right: 0; }
+#bar [data-choose] svg { width: 13px; height: 13px; }
+#bar .off { color: var(--alert); background: rgb(201 64 46 / .2); }
+#bar .off:hover { background: rgb(201 64 46 / .34); }
+#bar .live, .panel #call > #bar [data-does="toggle-panel"] { background: var(--accent); color: var(--on-accent); }
+#bar .danger { width: 60px; height: auto; border-radius: 12px; background: var(--danger); }
+#bar .danger:hover { background: #d9503d; }
+#bar .badge { position: absolute; top: -8px; right: -4px; border: 2px solid var(--surface); height: 24px; min-width: 24px; }
+/* With little room they are only at the bottom left. */
+#call { container: call / size; }
+@container call (max-width: 450px) { #call > #bar :is([data-does="toggle-deaf"], [data-does="invite"]) { display: none; } }
+@container call (max-height: 170px) { #call > #bar { display: none; } }
+.tile > #bar { position: absolute; bottom: 20px; left: 50%; translate: -50%; filter: drop-shadow(0 4px 14px rgb(0 0 0 / .5)); transition: opacity .2s; }
+.tile.resting { cursor: none; }
+.tile.resting > :is(#bar, .extras, .label) { opacity: 0; }
 
 #waiting { order: 1; margin: auto; max-width: 420px; }
 #waiting, #waiting > div { display: grid; gap: 10px; justify-items: center; text-align: center; }
