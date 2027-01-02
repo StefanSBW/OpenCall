@@ -4,6 +4,14 @@
  */
 export const NEWS = [
   {
+    version: '0.14.0',
+    items: [
+      ['Stop med at se en skærmdeling', 'Hold musen over skærmdelingen, og tryk på Stop med at se. Så stopper både billede og lyd, og det sparer på forbindelsen. Tryk på Se med igen, når du vil tilbage.'],
+      ['Zoom ind på brede film', 'Deler nogen en film i 21:9 fra en almindelig skærm, kan du trykke på Zoom ind, så den fylder din brede skærm uden sorte kanter.'],
+      ['Intet i vejen i fuld skærm', 'Navn og knapper forsvinder, når musen har været stille et øjeblik.']
+    ]
+  },
+  {
     version: '0.13.0',
     items: [
       ['Vælg dine egne lyde', 'Der er nu mange lyde at vælge imellem, når nogen ringer til dig, når du selv ringer op, og når du får en besked. Find dem under Indstillinger og Lyde, og hør dem, før du vælger.'],

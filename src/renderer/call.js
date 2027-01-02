@@ -500,6 +500,8 @@ function render() {
       tile = new Tile(data, {speaker: prefs.speaker, deaf: local.deaf, onHide})
       tile.el.onclick = e => {
         if (e.composedPath().includes(tile.extras)) return // also when the button has just redrawn itself
+        if (tile.watch?.contains(e.target)) return
+        if (tile.watch && tile.hidden) return tile.watch.click()
         focused = focused === data.key ? null : data.key
         render()
       }

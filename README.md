@@ -18,6 +18,8 @@ Fra version 0.2.0 henter programmet selv nye versioner. De installeres, når pro
 
 Under et opkald ligger samtalen under billederne, og kanten imellem dem kan trækkes op og ned. Knapperne til opkaldet er nederst til venstre ved din profil. En gruppes medlemmer står til højre for chatten.
 
+Hold musen over en skærmdeling for at stoppe med at se den, både billede og lyd. Er din skærm bredere end den, der deles, kan du zoome ind, så en film i 21:9 fylder den helt ud. Der skæres kun af toppen og bunden.
+
 Når vinduet lukkes, kører OpenCall videre ved uret, så andre kan ringe. Det kan slås fra under indstillinger. En rumkode kan stadig bruges til at mødes med nogen, der ikke er kontakter.
 
 Under Indstillinger og Lyde kan man vælge ringetone, lyden, mens man ringer op, og lyden ved nye beskeder. Der er også lyde til højtiderne.
@@ -94,6 +96,7 @@ Kræver Node.js 22 eller nyere.
     npm run test:gifs      # ens egen samling af GIF'er
     npm run test:sounds    # alle ringetoner og beskedlyde, og hvornår de høres
     npm run test:menu      # menu, opkald, chat og knapper under et opkald, i flere vinduesstørrelser
+    npm run test:viewing   # stoppe med at se en skærmdeling, og zoome ind på den
     npm run test:voice     # støjfjernelse, støjgrænse, ringen om en selv og genveje (Linux: kræver xdotool)
     npm run test:watch     # se sammen, med udvidelsen i en browser mod efterlignede tjenester
     npm run test:files     # billeder, delte filer, kryptering og sikkerhedskopi

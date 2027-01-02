@@ -72,6 +72,12 @@ jobs:
         timeout-minutes: 4
         env:
           SHOTS: shots
+      - name: At se en skærmdeling
+        if: always()
+        run: node test/viewing.mjs
+        timeout-minutes: 4
+        env:
+          SHOTS: shots
       - name: Lyd og genveje
         if: always()
         run: node test/voice.mjs
