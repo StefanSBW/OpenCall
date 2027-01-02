@@ -62,6 +62,53 @@ await withApps(async ({launch}) => {
   await fits()
   await shot(anna, 'm1-call')
 
+  // The buttons in the call itself do the same as those at the bottom left.
+  const bar = name => `#bar [data-does="${name}"]`
+  const inside = async (id, outer) => {
+    const [a, b] = [await box(id), await box(outer)]
+    return a.x >= b.x && a.y >= b.y && a.x + a.width <= b.x + b.width && a.y + a.height <= b.y + b.height
+  }
+  assert.ok(await inside('#bar', '#call'))
+  await page.click(bar('toggle-mic'))
+  await until('the microphone is turned off from the call', () => page.evaluate(() => ['#toggle-mic', '#bar [data-does="toggle-mic"]'].every(b => document.querySelector(b).className === 'off')))
+  await until('and Bo sees it', () => bo.page.isVisible('.peer.person .mic-off'))
+  await page.click(bar('toggle-mic'))
+  await page.click(bar('toggle-cam'))
+  await until('the camera is turned on from the call', () => page.isVisible('.self.person video'))
+  await page.click('#bar [data-choose=mic]')
+  await until('the equipment can be chosen there', async () => (await page.locator('#menu small').allTextContents()).join() === 'Mikrofon,Højttaler')
+  await shot(anna, 'm1-choose')
+  const second = page.locator('#menu button').nth(1)
+  const chosen = await second.textContent()
+  await second.click()
+  await page.click('#bar [data-choose=mic]')
+  await until('and the choice is remembered', () => page.evaluate(name => [...document.querySelectorAll('#menu button')].find(b => b.textContent === name).querySelector('path') !== null, chosen))
+  await page.keyboard.press('Escape')
+
+  await page.hover('.self.person')
+  await page.click('.self.person [title="Fuld skærm"]')
+  await until('the buttons follow into a full screen', () => page.isVisible('.tile:fullscreen > #bar'))
+  await shot(anna, 'm1-full')
+  await page.mouse.move(300, 300)
+  await until('and rest with the mouse', () => page.evaluate(() => getComputedStyle(document.querySelector('#bar')).opacity === '0'))
+  await page.mouse.move(320, 320)
+  await until('until it moves', () => page.evaluate(() => getComputedStyle(document.querySelector('#bar')).opacity === '1'))
+  await page.click('#bar [data-choose=cam]')
+  await until('a menu opens on top of it', () => page.evaluate(() => {
+    const r = document.querySelector('#menu button').getBoundingClientRect()
+    return Boolean(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest('#menu'))
+  }))
+  await page.locator('#menu button').nth(1).click()
+  await page.click(bar('toggle-screen'))
+  await page.click('#picker [data-close]')
+  await page.click(bar('toggle-mic'))
+  assert.equal(await page.evaluate(() => Boolean(document.fullscreenElement)), true)
+  await page.click(bar('toggle-mic'))
+  await page.click(bar('toggle-panel'))
+  await until('asking for the chat leaves it', async () => (await page.isVisible('#call > #bar')) && (await page.isVisible('#talk')))
+  await page.click(bar('toggle-cam'))
+  await until('the camera is off again', async () => !(await page.isVisible('.self.person video')))
+
   await page.fill('#text', 'Hej fra opkaldet')
   await page.press('#text', 'Enter')
   await until('Bo gets what is written there', () => bo.page.locator('#contacts small', {hasText: 'Hej fra opkaldet'}).isVisible())
@@ -96,6 +143,7 @@ await withApps(async ({launch}) => {
     assert.equal(await page.isVisible('#people'), width > 760)
     await until('the pictures fit', tilesFit)
     await fits()
+    assert.ok(await inside('#bar', '#call'), `the buttons fit in ${width}`)
     await shot(anna, `m4-${width}`)
   }
   await resize(600)
@@ -106,6 +154,6 @@ await withApps(async ({launch}) => {
   await until('behind the same button as the chat', async () => !(await page.isVisible('#people')) && (await page.isVisible('#call')))
 
   await resize(1180)
-  await page.click('#leave')
+  await page.click(bar('leave'))
   await until('and it is there after the call', async () => JSON.stringify(await box('#people')) === JSON.stringify(before))
 })

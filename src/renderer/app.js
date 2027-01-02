@@ -1,3 +1,4 @@
+import './bar.js'
 import {MAILBOX_RELAYS} from './config.js'
 import {callEvents, callSize, callState, currentCall, endCall, enterCall, hasGuest, inThisCall, looksChanged, othersHere, setGuest, watchTogether} from './call.js'
 import {choosePicture} from './cropper.js'
@@ -386,9 +387,10 @@ for (const type of ['dragover', 'drop']) addEventListener(type, e => e.dataTrans
 const drawUnread = () => {
   const {unread} = people
   document.title = unread ? `(${unread}) OpenCall` : 'OpenCall'
-  const badge = $('toggle-panel').querySelector('.badge')
-  badge.hidden = !unread
-  badge.textContent = unread > 99 ? '99+' : String(unread)
+  for (const badge of document.querySelectorAll('#toggle-panel .badge, #bar .badge')) {
+    badge.hidden = !unread
+    badge.textContent = unread > 99 ? '99+' : String(unread)
+  }
 }
 people.addEventListener('change', drawUnread)
 people.addEventListener('message', ({detail: {contact, message, isNew}}) => {

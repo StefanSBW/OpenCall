@@ -4,6 +4,13 @@
  */
 export const NEWS = [
   {
+    version: '0.14.0',
+    items: [
+      ['Knapper i selve opkaldet', 'Mikrofon, kamera, skærmdeling, chat og læg på ligger nu også under billederne. Pilene ved mikrofonen og kameraet skifter udstyr uden at åbne indstillingerne.'],
+      ['Styr opkaldet i fuld skærm', 'Knapperne er der også, når et billede fylder hele skærmen. De forsvinder, når musen ligger stille.']
+    ]
+  },
+  {
     version: '0.13.0',
     items: [
       ['Vælg dine egne lyde', 'Der er nu mange lyde at vælge imellem, når nogen ringer til dig, når du selv ringer op, og når du får en besked. Find dem under Indstillinger og Lyde, og hør dem, før du vælger.'],

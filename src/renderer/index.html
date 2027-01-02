@@ -94,6 +94,22 @@
         </div>
         <p id="relay-status" class="hint"></p>
       </div>
+      <nav id="bar" aria-label="Knapper i opkaldet">
+        <div>
+          <button data-does="toggle-mic" title="Mikrofon (M)"></button>
+          <button data-choose="mic" title="Vælg mikrofon og højttaler" aria-label="Vælg mikrofon og højttaler" aria-haspopup="menu"></button>
+          <button data-does="toggle-cam" title="Kamera (V)"></button>
+          <button data-choose="cam" title="Vælg kamera" aria-label="Vælg kamera" aria-haspopup="menu"></button>
+        </div>
+        <div>
+          <button data-does="toggle-deaf" title="Lyd fra de andre (D)"></button>
+          <button data-does="toggle-screen" title="Del skærm (S)"></button>
+          <button data-does="toggle-watch" title="Se sammen (W)"></button>
+          <button data-does="invite" title="Ring en kontakt op"></button>
+          <button data-does="toggle-panel" title="Chat (C)"><span class="badge" hidden></span></button>
+        </div>
+        <button data-does="leave" class="danger" title="Forlad opkaldet"></button>
+      </nav>
     </main>
     <div id="split" role="separator" aria-orientation="horizontal" aria-label="Højden på opkaldet" aria-valuemin="25" aria-valuemax="80" tabindex="0" title="Træk for at ændre højden. Dobbeltklik nulstiller."></div>
     <section id="talk">
